@@ -302,3 +302,49 @@ Before creating the immutable `m2-integrated-system` tag:
 8. Record the full commit SHA in the Canvas submission.
 
 Do not commit secrets, credentials, environment files, or access tokens.
+
+## Docker Deployment (Milestone 3)
+
+### Build Backend Image
+
+```bash
+docker build --platform linux/amd64 -t food-delivery .
+```
+
+### Run Backend Container
+
+```bash
+docker run -p 8000:8000 food-delivery
+```
+
+### Run With Docker Compose
+
+```bash
+docker compose up --build
+```
+
+### Application URLs
+
+Frontend:
+
+```text
+http://localhost:8000/frontend/
+```
+
+Backend API:
+
+```text
+http://localhost:8000/docs
+```
+
+Health Check:
+
+```text
+http://localhost:8000/health
+```
+
+### Notes
+
+- Docker images should be built using `--platform linux/amd64` to ensure compatibility with Intel-based evaluation machines.
+- JSON data files are located in the `data/` directory.
+- The application requires no additional dependency installation when run through Docker.

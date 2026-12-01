@@ -34,19 +34,5 @@
         "status": "checked_out",
         "created_at": "2026-11-09T01:00:00+00:00",
         "updated_at": "2026-11-09T01:10:00+00:00"
-    },
-    {
-        "customer_id": "cust_005",
-        "restaurant_id": "rest_002",
-        "items": [
-            {
-                "menu_item_id": "item_003",
-                "quantity": 50
-            }
-        ],
-        "status": "checked_out",
-        "created_at": "2026-11-24T21:51:16+00:00",
-        "updated_at": "2026-11-24T21:53:35+00:00",
-        "id": "cart_003"
     }
 ]

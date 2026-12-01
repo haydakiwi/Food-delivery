@@ -1,3 +1,4 @@
+
 [
     {
         "id": "cust_001",
@@ -60,25 +61,5 @@
         "is_active": true,
         "addresses": [],
         "created_at": "2026-11-01T17:00:00+00:00"
-    },
-    {
-        "role": "customer",
-        "is_active": true,
-        "addresses": [
-            {
-                "label": "Home",
-                "street": "123st a",
-                "city": "surrey",
-                "province": "british columbia",
-                "postal_code": "V4N 2A7",
-                "is_default": true
-            }
-        ],
-        "name": "hayden",
-        "email": "hayden@test.com",
-        "phone": "7777777777",
-        "password_hash": "pbkdf2_sha256$100000$636f6d6d6974637265772d73656564$fda0031df3840574f01d5d5266be3371fac0e726b3ab7c6de37fab94c03492a5",
-        "created_at": "2026-11-24T21:47:25+00:00",
-        "id": "cust_005"
     }
 ]

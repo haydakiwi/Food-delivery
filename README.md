@@ -112,6 +112,7 @@ bearer token using `Authorization: Bearer <access_token>`.
 | DELETE | `/carts/items`                | Clear the active cart                           |
 | POST   | `/checkout`                   | Create an order from the active cart            |
 | GET    | `/orders`                     | Retrieve the signed-in customer's order history |
+| GET    | `/orders/{order_id}`          | Retrieve a specific order by ID                 |
 
 Cart operations enforce business rules, including allowing items from only
 one restaurant per cart, checking menu-item availability, rejecting

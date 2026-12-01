@@ -59,21 +59,20 @@ http://127.0.0.1:8000/docs
 
 ## Customer accounts and authentication
 
-| Method | Path                             | Purpose                                  |
-| ------ | -------------------------------- | ---------------------------------------- |
-| POST   | `/customers/register`            | Register a customer                      |
-| POST   | `/auth/login`                    | Sign in and receive a bearer token       |
-| GET    | `/customers/me`                  | Get the signed-in customer's profile     |
-| PATCH  | `/customers/me`                  | Update profile and delivery addresses    |
-| POST   | `/customers/me/deactivate`       | Deactivate the signed-in account         |
-| GET    | `/customers/{customer_id}`       | Get a customer (administrator role only) |
+| Method | Path                       | Purpose                                  |
+| ------ | -------------------------- | ---------------------------------------- |
+| POST   | `/customers/register`      | Register a customer                      |
+| POST   | `/auth/login`              | Sign in and receive a bearer token       |
+| GET    | `/customers/me`            | Get the signed-in customer's profile     |
+| PATCH  | `/customers/me`            | Update profile and delivery addresses    |
+| POST   | `/customers/me/deactivate` | Deactivate the signed-in account         |
+| GET    | `/customers/{customer_id}` | Get a customer (administrator role only) |
 
 Passwords are salted and hashed with PBKDF2-SHA256 before crossing the
 repository boundary. API responses use the public customer schema and never
 return a password hash. Protected operations require
 `Authorization: Bearer <access_token>`; invalid or missing authentication
-returns HTTP 401, while inactive accounts and insufficient roles return HTTP
-403.
+returns HTTP 401, while inactive accounts and insufficient roles return HTTP 403.
 
 The seed customers use the password `Password123!`. `cust_003` is intentionally
 inactive for demonstrating the deactivated-account rule.
@@ -83,16 +82,16 @@ inactive for demonstrating the deactivated-account rule.
 All cart, checkout, and order endpoints require an authenticated customer
 bearer token using `Authorization: Bearer <access_token>`.
 
-| Method | Path | Purpose |
-| ------ | ---- | ------- |
-| GET | `/carts` | Retrieve the signed-in customer's active cart |
-| POST | `/carts` | Create an empty active cart |
-| POST | `/carts/items` | Add a menu item to the active cart |
-| PATCH | `/carts/items/{menu_item_id}` | Update the quantity of a cart item |
-| DELETE | `/carts/items/{menu_item_id}` | Remove an item from the cart |
-| DELETE | `/carts/items` | Clear the active cart |
-| POST | `/checkout` | Create an order from the active cart |
-| GET | `/orders` | Retrieve the signed-in customer's order history |
+| Method | Path                          | Purpose                                         |
+| ------ | ----------------------------- | ----------------------------------------------- |
+| GET    | `/carts`                      | Retrieve the signed-in customer's active cart   |
+| POST   | `/carts`                      | Create an empty active cart                     |
+| POST   | `/carts/items`                | Add a menu item to the active cart              |
+| PATCH  | `/carts/items/{menu_item_id}` | Update the quantity of a cart item              |
+| DELETE | `/carts/items/{menu_item_id}` | Remove an item from the cart                    |
+| DELETE | `/carts/items`                | Clear the active cart                           |
+| POST   | `/checkout`                   | Create an order from the active cart            |
+| GET    | `/orders`                     | Retrieve the signed-in customer's order history |
 
 Cart operations enforce business rules, including allowing items from only
 one restaurant per cart, checking menu-item availability, and limiting item
@@ -257,3 +256,55 @@ Before creating the immutable `m1-vertical-slice` tag:
 10. Record the full commit SHA in the Canvas PDF.
 
 Do not commit secrets, credentials, environment files, or access tokens.
+
+## Docker Deployment (Milestone 3)
+
+### Build Backend Image
+
+```bash
+docker build --platform linux/amd64 -t food-delivery .
+```
+
+### Run Backend Container
+
+```bash
+docker run -p 8000:8000 food-delivery
+```
+
+### Run With Docker Compose
+
+```bash
+docker compose up --build
+```
+
+### Application URLs
+
+Frontend:
+
+```text
+http://localhost:8000/frontend/
+```
+
+Backend API:
+
+```text
+http://localhost:8000/docs
+```
+
+Health Check:
+
+```text
+http://localhost:8000/health
+```
+
+### Notes
+
+- Docker images should be built using `--platform linux/amd64` to ensure compatibility with Intel-based evaluation machines.
+- JSON data files are located in the `data/` directory.
+- The application requires no additional dependency installation when run through Docker.
+
+### Build Backend Image
+
+```bash
+docker build --platform linux/amd64 -t food-delivery .
+```

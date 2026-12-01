@@ -1,5 +1,9 @@
-.venv/
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.DS_Store
+.git
+.github
+.pytest_cache
+__pycache__
+*.pyc
+*.pyo
+.venv
+.vscode
+.idea

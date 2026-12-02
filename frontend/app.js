@@ -4,25 +4,13 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 
-async function api(path, options = {}) {
-  const response = await fetch(path, {
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
-    ...options,
-  });
+// Shared client from api.js: merges headers correctly, adds the saved token,
+// and throws ApiError with a readable message.
+const { api } = window.FoodApi;
 
-  const contentType = response.headers.get("content-type") || "";
-  const body = contentType.includes("application/json")
-    ? await response.json()
-    : await response.text();
-
-  if (!response.ok) {
-    throw new Error(JSON.stringify(body, null, 2));
-  }
-
-  return body;
+function showCartError(error) {
+  $("cart-total").textContent = `Cart update failed: ${error.message}`;
+  $("cart-total").classList.add("error");
 }
 
 function restaurantCard(restaurant) {
@@ -64,13 +52,7 @@ async function login() {
 
     $("login-status").textContent = "Login successful";
   } catch (error) {
-    try {
-      const parsed = JSON.parse(error.message);
-
-      $("login-status").textContent = parsed.detail;
-    } catch {
-      $("login-status").textContent = error.message;
-    }
+    $("login-status").textContent = error.message;
   }
 }
 
@@ -298,42 +280,23 @@ async function registerCustomer() {
 
     $("register-status").textContent = "Registration successful";
   } catch (error) {
-    try {
-      const parsed = JSON.parse(error.message);
-
-      $("register-status").textContent = parsed.detail;
-    } catch {
-      $("register-status").textContent = error.message;
-    }
+    $("register-status").textContent = error.message;
   }
 }
 
 async function addToCart(menuItemId) {
-  const token = localStorage.getItem("token");
-
   try {
-    const response = await fetch("/carts/items", {
+    await api("/carts/items", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
       body: JSON.stringify({
         menu_item_id: menuItemId,
         quantity: 1,
       }),
     });
 
-    const data = await response.json();
-
-    if (!response.ok) {
-      alert(data.detail || "Could not add item to cart");
-      return;
-    }
-
     await loadCart();
   } catch (error) {
-    console.error(error);
+    alert(error.message || "Could not add item to cart");
   }
 }
 
@@ -395,6 +358,7 @@ async function loadCart() {
       )
       .join("");
 
+    $("cart-total").classList.remove("error");
     $("cart-total").innerHTML = `
       <strong>Subtotal:</strong> $${result.subtotal.toFixed(2)}<br>
       <strong>Delivery Fee:</strong> $${result.delivery_fee.toFixed(2)}<br>
@@ -406,16 +370,14 @@ async function loadCart() {
 }
 
 async function removeFromCart(menuItemId) {
-  const token = localStorage.getItem("token");
-
-  await api(`/carts/items/${encodeURIComponent(menuItemId)}`, {
-    method: "DELETE",
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  await loadCart();
+  try {
+    await api(`/carts/items/${encodeURIComponent(menuItemId)}`, {
+      method: "DELETE",
+    });
+    await loadCart();
+  } catch (error) {
+    showCartError(error);
+  }
 }
 
 async function updateQuantity(menuItemId, quantity) {
@@ -424,32 +386,24 @@ async function updateQuantity(menuItemId, quantity) {
     return;
   }
 
-  const token = localStorage.getItem("token");
-
-  await api(`/carts/items/${encodeURIComponent(menuItemId)}`, {
-    method: "PATCH",
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({
-      quantity,
-    }),
-  });
-
-  await loadCart();
+  try {
+    await api(`/carts/items/${encodeURIComponent(menuItemId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ quantity }),
+    });
+    await loadCart();
+  } catch (error) {
+    showCartError(error);
+  }
 }
 
 async function clearCart() {
-  const token = localStorage.getItem("token");
-
-  await api("/carts/items", {
-    method: "DELETE",
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  await loadCart();
+  try {
+    await api("/carts/items", { method: "DELETE" });
+    await loadCart();
+  } catch (error) {
+    showCartError(error);
+  }
 }
 
 async function checkout() {

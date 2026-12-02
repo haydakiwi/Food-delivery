@@ -284,7 +284,7 @@ Milestone #3
 - Working branch: `codex/m3-shukan-auth-reports`.
 - Issues: #67 (roles/demo accounts), #68 (management authorization),
   #69 (reports), and #70 (dependency wiring).
-- Pull request: pending creation from `codex/m3-shukan-auth-reports`.
+- Pull request: PR #71, `M3: add roles, ownership authorization, reports, and dependency wiring`.
 - Representative tests:
   `tests/test_management_authorization.py`,
   `tests/test_report_service.py`, and `tests/test_reports.py`.

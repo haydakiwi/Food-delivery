@@ -61,5 +61,27 @@
         "is_active": true,
         "addresses": [],
         "created_at": "2026-11-01T17:00:00+00:00"
+    },
+    {
+        "id": "cust_005",
+        "name": "Restaurant Owner",
+        "email": "owner@example.com",
+        "phone": null,
+        "password_hash": "pbkdf2_sha256$100000$636f6d6d6974637265772d73656564$fda0031df3840574f01d5d5266be3371fac0e726b3ab7c6de37fab94c03492a5",
+        "role": "restaurant_owner",
+        "is_active": true,
+        "addresses": [],
+        "created_at": "2026-11-01T17:05:00+00:00"
+    },
+    {
+        "id": "cust_006",
+        "name": "Delivery Manager",
+        "email": "dispatch@example.com",
+        "phone": null,
+        "password_hash": "pbkdf2_sha256$100000$636f6d6d6974637265772d73656564$fda0031df3840574f01d5d5266be3371fac0e726b3ab7c6de37fab94c03492a5",
+        "role": "delivery_manager",
+        "is_active": true,
+        "addresses": [],
+        "created_at": "2026-11-01T17:10:00+00:00"
     }
 ]

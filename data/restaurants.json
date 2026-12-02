@@ -1,6 +1,7 @@
 [
     {
         "id": "rest_001",
+        "owner_id": "cust_005",
         "name": "Sakura Sushi House",
         "cuisine": "Japanese",
         "rating": 4.7,
@@ -11,6 +12,7 @@
     },
     {
        "id": "rest_002",
+       "owner_id": null,
        "name": "Burger Palace",
        "cuisine": "American",
        "rating": 4.2,
@@ -21,6 +23,7 @@
     },
     {
         "id": "rest_003",
+        "owner_id": null,
         "name": "Pasta Paradise",
         "cuisine": "Italian",
         "rating": 4.5,
@@ -31,6 +34,7 @@
     },
     {
         "id": "rest_004",
+        "owner_id": null,
         "name": "Curry Corner",
         "cuisine": "Indian",
         "rating": 4.8,
@@ -41,6 +45,7 @@
     },
     {
         "id": "rest_005",
+        "owner_id": null,
         "name": "Taco Town",
         "cuisine": "Mexican",
         "rating": 4.3,

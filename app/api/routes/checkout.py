@@ -1,18 +1,10 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Body, Depends, HTTPException, status
 
 from app.api.dependencies.auth import CurrentCustomer, require_roles
-from app.core.config import (
-    CARTS_PATH,
-    CUSTOMERS_PATH,
-    DATA_PATH,
-    MENU_ITEMS_PATH,
-    ORDERS_PATH,
-)
-from app.repositories.cart_repository import CartRepository
-from app.repositories.customer_repository import CustomerRepository
-from app.repositories.menu_item_repository import MenuItemRepository
-from app.repositories.order_repository import InvalidOrderError, OrderRepository
-from app.repositories.restaurant_repository import RestaurantRepository
+from app.api.dependencies.services import get_checkout_service
+from app.repositories.order_repository import InvalidOrderError
 from app.schemas.customer import DeliveryAddress
 from app.schemas.order import Order
 from app.services.checkout_service import (
@@ -35,19 +27,9 @@ router = APIRouter(
     dependencies=[Depends(require_roles("customer"))],
 )
 
-cart_repository = CartRepository(CARTS_PATH)
-customer_repository = CustomerRepository(CUSTOMERS_PATH)
-restaurant_repository = RestaurantRepository(DATA_PATH)
-menu_item_repository = MenuItemRepository(MENU_ITEMS_PATH)
-order_repository = OrderRepository(ORDERS_PATH)
-
-service = CheckoutService(
-    cart_repository,
-    customer_repository,
-    restaurant_repository,
-    menu_item_repository,
-    order_repository,
-)
+CheckoutServiceDependency = Annotated[
+    CheckoutService, Depends(get_checkout_service)
+]
 
 
 @router.post(
@@ -69,6 +51,7 @@ service = CheckoutService(
 )
 def checkout(
     customer: CurrentCustomer,
+    service: CheckoutServiceDependency,
     delivery_address: DeliveryAddress | None = Body(default=None),
 ) -> Order:
     try:

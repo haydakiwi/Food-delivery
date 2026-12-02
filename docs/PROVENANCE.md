@@ -204,3 +204,85 @@ Milestone #2
 - CI checks passing on Python 3.11 and Python 3.12.
 - Linked work item: Issue #34.
 - Review-response commits `eae1452` and `dab1ffd`.
+
+Milestone #3
+
+## Entry — M3 Roles, Authorization, Reports, and Dependency Wiring
+
+### Student
+
+- **Name:** Shukan
+- **GitHub:** Shukan1712
+
+### Contributions
+
+- Expanded the role model with `delivery_manager` while preserving customer,
+  restaurant-owner, and administrator roles.
+- Added active demo accounts for the restaurant-owner and delivery-manager
+  roles using the existing PBKDF2-SHA256 seed password.
+- Added restaurant `owner_id` data and validation for active owner accounts.
+- Restricted restaurant creation to administrators.
+- Restricted restaurant/menu updates to administrators or the assigned owner.
+- Kept all customer-facing restaurant and menu reads public.
+- Implemented admin-only revenue, top-item, and order-status reports.
+- Documented delivered-only revenue, subtotal-based revenue, cancelled-order
+  exclusion, snapshot-based item counts, empty results, and deterministic ties.
+- Centralized repository and service construction behind injectable FastAPI
+  dependencies.
+- Updated OpenAPI descriptions, demo-account documentation, and automated tests.
+
+### Files Modified or Added
+
+- `app/api/dependencies/auth.py`
+- `app/api/dependencies/services.py`
+- `app/api/routes/customers.py`
+- `app/api/routes/restaurants.py`
+- `app/api/routes/carts.py`
+- `app/api/routes/checkout.py`
+- `app/api/routes/orders.py`
+- `app/api/routes/reports.py`
+- `app/schemas/customer.py`
+- `app/schemas/restaurant.py`
+- `app/schemas/report.py`
+- `app/services/restaurant_service.py`
+- `app/services/report_service.py`
+- `data/customers.json`
+- `data/restaurants.json`
+- `tests/test_management_authorization.py`
+- `tests/test_report_service.py`
+- `tests/test_reports.py`
+- `README.md`
+
+### Testing Performed
+
+- Verified the four-role authorization matrix for restaurant creation,
+  restaurant/menu management, and all report endpoints.
+- Verified missing authentication returns HTTP 401 and wrong role/ownership
+  returns HTTP 403.
+- Verified an assigned owner can update only their own restaurant/menu and an
+  administrator can manage every restaurant.
+- Verified reports are read-only, handle empty data, exclude cancelled orders,
+  count delivered revenue only, use order-item snapshots, validate limits, and
+  apply deterministic tie ordering.
+- Ran the complete suite on Python 3.12 with 292 tests passing at this branch
+  baseline.
+
+### AI Assistance
+
+- **Label:** AI-ASSISTED
+- **Tool:** ChatGPT/Codex
+- **Purpose:** Used AI to compare the M3 plan with the repository, plan the
+  authorization/reporting boundaries, implement and review code, design the
+  role matrix and report tests, and assist with Git workflow.
+- **Influence:** AI guidance assisted with dependency-injection structure,
+  ownership enforcement, report rules, deterministic sorting, and test
+  coverage. I reviewed the implementation, verified the behavior, and retain
+  responsibility for the final design decisions.
+
+### Evidence
+
+- Working branch: `codex/m3-shukan-auth-reports`.
+- Pull request and issue links will be added after they are created.
+- Representative tests:
+  `tests/test_management_authorization.py`,
+  `tests/test_report_service.py`, and `tests/test_reports.py`.

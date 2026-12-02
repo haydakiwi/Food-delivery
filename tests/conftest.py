@@ -24,6 +24,7 @@ def sample_restaurants() -> list[dict[str, object]]:
     return [
         {
             "id": "1",
+            "owner_id": "cust_005",
             "name": "Coastal Curry",
             "cuisine": "Indian",
             "rating": 4.7,
@@ -34,6 +35,7 @@ def sample_restaurants() -> list[dict[str, object]]:
         },
         {
             "id": "2",
+            "owner_id": None,
             "name": "Maple Sushi",
             "cuisine": "Japanese",
             "rating": 4.5,

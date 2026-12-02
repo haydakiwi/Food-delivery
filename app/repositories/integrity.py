@@ -13,9 +13,24 @@ def find_relationship_problems(
     """Return a human-readable list of broken references (empty if all valid)."""
     problems: list[str] = []
     customer_ids = {c["id"] for c in customers}
+    customers_by_id = {c["id"]: c for c in customers}
     restaurant_ids = {r["id"] for r in restaurants}
     item_restaurant = {m["id"]: m["restaurant_id"] for m in menu_items}
     cart_ids = {c["id"] for c in carts}
+
+    for restaurant in restaurants:
+        owner_id = restaurant.get("owner_id")
+        if owner_id is None:
+            continue
+        owner = customers_by_id.get(owner_id)
+        if owner is None:
+            problems.append(
+                f"Restaurant {restaurant['id']} references unknown owner {owner_id}"
+            )
+        elif owner.get("role") != "restaurant_owner":
+            problems.append(
+                f"Restaurant {restaurant['id']} owner {owner_id} is not a restaurant_owner"
+            )
 
     for item in menu_items:
         if item["restaurant_id"] not in restaurant_ids:

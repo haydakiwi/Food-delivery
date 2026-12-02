@@ -5,7 +5,12 @@ from pydantic import BaseModel, Field, field_validator
 
 EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
-CustomerRole = Literal["customer", "restaurant_owner", "admin"]
+CustomerRole = Literal[
+    "customer",
+    "restaurant_owner",
+    "delivery_manager",
+    "admin",
+]
 
 
 def normalize_email(email: str) -> str:

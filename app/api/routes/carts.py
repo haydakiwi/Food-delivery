@@ -4,20 +4,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies.auth import CurrentCustomer, require_roles
-from app.core.config import (
-    CARTS_PATH,
-    CUSTOMERS_PATH,
-    DATA_PATH,
-    MENU_ITEMS_PATH,
-)
+from app.api.dependencies.services import get_cart_service
 from app.repositories.cart_repository import (
     ActiveCartExistsError,
     CartNotActiveError,
-    CartRepository,
 )
-from app.repositories.customer_repository import CustomerRepository
-from app.repositories.menu_item_repository import MenuItemRepository
-from app.repositories.restaurant_repository import RestaurantRepository
 from app.schemas.cart import CartResponse, CartItemAdd, CartItemQuantityUpdate
 from app.services.cart_service import (
     CartCustomerNotFoundError,
@@ -39,17 +30,7 @@ router = APIRouter(
     dependencies=[Depends(require_roles("customer"))],
 )
 
-cart_repository = CartRepository(CARTS_PATH)
-customer_repository = CustomerRepository(CUSTOMERS_PATH)
-restaurant_repository = RestaurantRepository(DATA_PATH)
-menu_item_repository = MenuItemRepository(MENU_ITEMS_PATH)
-
-service = CartService(
-    cart_repository,
-    customer_repository,
-    restaurant_repository,
-    menu_item_repository,
-)
+CartServiceDependency = Annotated[CartService, Depends(get_cart_service)]
 
 
 def _raise_cart_error(exc: Exception) -> None:
@@ -97,7 +78,10 @@ def _raise_cart_error(exc: Exception) -> None:
     summary="Get active cart",
     description="Return the authenticated customer's active cart, if one exists.",
 )
-def get_cart(customer: CurrentCustomer) -> CartResponse | None:
+def get_cart(
+    customer: CurrentCustomer,
+    service: CartServiceDependency,
+) -> CartResponse | None:
     try:
         return service.get_active_cart(customer.id)
     except (
@@ -117,7 +101,10 @@ def get_cart(customer: CurrentCustomer) -> CartResponse | None:
     description="Create an empty active cart for the authenticated customer.",
     responses={409: {"description": "An active cart already exists"}},
 )
-def create_cart(customer: CurrentCustomer) -> CartResponse:
+def create_cart(
+    customer: CurrentCustomer,
+    service: CartServiceDependency,
+) -> CartResponse:
     try:
         return service.create_cart(customer.id)
     except (
@@ -146,6 +133,7 @@ def create_cart(customer: CurrentCustomer) -> CartResponse:
 def add_cart_item(
     data: CartItemAdd,
     customer: CurrentCustomer,
+    service: CartServiceDependency,
 ) -> CartResponse:
     try:
         return service.add_item(
@@ -182,6 +170,7 @@ def update_cart_item(
     menu_item_id: str,
     data: CartItemQuantityUpdate,
     customer: CurrentCustomer,
+    service: CartServiceDependency,
 ) -> CartResponse:
     try:
         return service.update_item_quantity(
@@ -213,6 +202,7 @@ def update_cart_item(
 def remove_cart_item(
     menu_item_id: str,
     customer: CurrentCustomer,
+    service: CartServiceDependency,
 ) -> CartResponse:
     try:
         return service.remove_item(customer.id, menu_item_id)
@@ -235,7 +225,10 @@ def remove_cart_item(
     description="Remove all items from the authenticated customer's active cart.",
     responses={404: {"description": "Active cart not found"}},
 )
-def clear_cart(customer: CurrentCustomer) -> CartResponse:
+def clear_cart(
+    customer: CurrentCustomer,
+    service: CartServiceDependency,
+) -> CartResponse:
     try:
         return service.clear_cart(customer.id)
     except (

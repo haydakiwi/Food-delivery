@@ -4,7 +4,26 @@ from collections.abc import Callable
 import json
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
+
+
+def _login_headers(
+    client: TestClient,
+    email: str,
+    password: str = "Password123!",
+) -> dict[str, str]:
+    response = client.post(
+        "/auth/login",
+        json={"email": email, "password": password},
+    )
+    assert response.status_code == 200
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+@pytest.fixture
+def admin_headers(client: TestClient) -> dict[str, str]:
+    return _login_headers(client, "admin@example.com")
 
 
 def test_restaurants_returns_temporary_data(
@@ -22,6 +41,7 @@ def test_restaurants_match_the_agreed_schema(client: TestClient) -> None:
     assert response.status_code == 200
     required_fields = {
         "id",
+        "owner_id",
         "name",
         "cuisine",
         "rating",
@@ -136,7 +156,7 @@ def test_restaurants_handles_invalid_json(
     assert response.status_code in {500, 503}
 
 
-def test_create_restaurant_returns_201(client) -> None:
+def test_create_restaurant_returns_201(client, admin_headers) -> None:
     response = client.post(
         "/restaurants",
         json={
@@ -148,6 +168,7 @@ def test_create_restaurant_returns_201(client) -> None:
             "is_open": True,
             "address": "789 Test Road",
         },
+        headers=admin_headers,
     )
 
     assert response.status_code == 201
@@ -158,7 +179,7 @@ def test_create_restaurant_returns_201(client) -> None:
     assert restaurant["id"].startswith("rest_")
 
 
-def test_create_restaurant_rejects_duplicate_name(client) -> None:
+def test_create_restaurant_rejects_duplicate_name(client, admin_headers) -> None:
     response = client.post(
         "/restaurants",
         json={
@@ -170,12 +191,13 @@ def test_create_restaurant_rejects_duplicate_name(client) -> None:
             "is_open": True,
             "address": "789 Test Road",
         },
+        headers=admin_headers,
     )
 
     assert response.status_code == 400
 
 
-def test_create_restaurant_rejects_invalid_data(client) -> None:
+def test_create_restaurant_rejects_invalid_data(client, admin_headers) -> None:
     response = client.post(
         "/restaurants",
         json={
@@ -187,18 +209,20 @@ def test_create_restaurant_rejects_invalid_data(client) -> None:
             "is_open": True,
             "address": "789 Test Road",
         },
+        headers=admin_headers,
     )
 
     assert response.status_code == 422
 
 
-def test_update_restaurant(client) -> None:
+def test_update_restaurant(client, admin_headers) -> None:
     response = client.patch(
         "/restaurants/1",
         json={
             "delivery_fee": 5.99,
             "is_open": False,
         },
+        headers=admin_headers,
     )
 
     assert response.status_code == 200
@@ -208,16 +232,17 @@ def test_update_restaurant(client) -> None:
     assert restaurant["is_open"] is False
 
 
-def test_update_unknown_restaurant_returns_404(client) -> None:
+def test_update_unknown_restaurant_returns_404(client, admin_headers) -> None:
     response = client.patch(
         "/restaurants/rest_404",
         json={"name": "Ghost Restaurant"},
+        headers=admin_headers,
     )
 
     assert response.status_code == 404
 
 
-def test_create_menu_item_returns_201(client) -> None:
+def test_create_menu_item_returns_201(client, admin_headers) -> None:
     response = client.post(
         "/restaurants/1/menu/items",
         json={
@@ -227,6 +252,7 @@ def test_create_menu_item_returns_201(client) -> None:
             "category": "Sides",
             "is_available": True,
         },
+        headers=admin_headers,
     )
 
     assert response.status_code == 201
@@ -237,7 +263,9 @@ def test_create_menu_item_returns_201(client) -> None:
     assert item["id"].startswith("item_")
 
 
-def test_create_menu_item_for_unknown_restaurant_returns_404(client) -> None:
+def test_create_menu_item_for_unknown_restaurant_returns_404(
+    client, admin_headers
+) -> None:
     response = client.post(
         "/restaurants/rest_404/menu/items",
         json={
@@ -247,12 +275,13 @@ def test_create_menu_item_for_unknown_restaurant_returns_404(client) -> None:
             "category": "Mains",
             "is_available": True,
         },
+        headers=admin_headers,
     )
 
     assert response.status_code == 404
 
 
-def test_create_menu_item_rejects_invalid_data(client) -> None:
+def test_create_menu_item_rejects_invalid_data(client, admin_headers) -> None:
     response = client.post(
         "/restaurants/1/menu/items",
         json={
@@ -262,18 +291,20 @@ def test_create_menu_item_rejects_invalid_data(client) -> None:
             "category": "Sides",
             "is_available": True,
         },
+        headers=admin_headers,
     )
 
     assert response.status_code == 422
 
 
-def test_update_menu_item(client) -> None:
+def test_update_menu_item(client, admin_headers) -> None:
     response = client.patch(
         "/restaurants/1/menu/items/item_001",
         json={
             "price": 14.99,
             "is_available": False,
         },
+        headers=admin_headers,
     )
 
     assert response.status_code == 200
@@ -283,10 +314,13 @@ def test_update_menu_item(client) -> None:
     assert item["is_available"] is False
 
 
-def test_update_menu_item_through_wrong_restaurant_returns_404(client) -> None:
+def test_update_menu_item_through_wrong_restaurant_returns_404(
+    client, admin_headers
+) -> None:
     response = client.patch(
         "/restaurants/1/menu/items/item_003",
         json={"price": 15.99},
+        headers=admin_headers,
     )
 
     assert response.status_code == 404
@@ -295,6 +329,7 @@ def test_update_menu_item_through_wrong_restaurant_returns_404(client) -> None:
 def test_created_restaurant_persists_to_json(
     client,
     restaurant_data_file: Path,
+    admin_headers,
 ) -> None:
     response = client.post(
         "/restaurants",
@@ -307,6 +342,7 @@ def test_created_restaurant_persists_to_json(
             "is_open": True,
             "address": "100 Persistence Ave",
         },
+        headers=admin_headers,
     )
 
     assert response.status_code == 201
@@ -326,6 +362,7 @@ def test_created_restaurant_persists_to_json(
 def test_updated_menu_item_persists_to_json(
     client,
     menu_items_data_file: Path,
+    admin_headers,
 ) -> None:
     response = client.patch(
         "/restaurants/1/menu/items/item_001",
@@ -333,6 +370,7 @@ def test_updated_menu_item_persists_to_json(
             "price": 19.99,
             "is_available": False,
         },
+        headers=admin_headers,
     )
 
     assert response.status_code == 200

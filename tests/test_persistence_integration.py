@@ -124,7 +124,10 @@ def test_customer_cart_order_workflow_survives_restart(data_dir):
 def test_integrity_check_reports_broken_links():
     problems = find_relationship_problems(
         customers=[{"id": "cust_001"}],
-        restaurants=[{"id": "rest_001"}, {"id": "rest_002"}],
+        restaurants=[
+            {"id": "rest_001", "owner_id": "cust_001"},
+            {"id": "rest_002", "owner_id": "cust_404"},
+        ],
         menu_items=[
             {"id": "item_001", "restaurant_id": "rest_001"},
             {"id": "item_002", "restaurant_id": "rest_002"},
@@ -148,6 +151,11 @@ def test_integrity_check_reports_broken_links():
         ],
     )
     assert "Cart cart_001 references unknown customer cust_999" in problems
+    assert (
+        "Restaurant rest_001 owner cust_001 is not a restaurant_owner"
+        in problems
+    )
+    assert "Restaurant rest_002 references unknown owner cust_404" in problems
     assert "Cart cart_001 has item item_002 from a different restaurant" in problems
     assert "Order ord_001 references unknown cart cart_404" in problems
     assert "Order ord_001 references unknown menu item item_404" in problems

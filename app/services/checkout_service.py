@@ -4,6 +4,7 @@
 from pydantic import ValidationError
 
 from app.repositories.cart_repository import (
+    CartDataError,
     CartNotActiveError,
     CartRepository,
 )
@@ -14,6 +15,7 @@ from app.repositories.order_repository import (
     OrderRepository,
 )
 from app.repositories.restaurant_repository import RestaurantRepository
+from app.schemas.cart import CartItem
 from app.schemas.customer import DeliveryAddress
 from app.schemas.order import Order, OrderCreate, OrderItem
 
@@ -46,8 +48,16 @@ class CheckoutRestaurantNotFoundError(LookupError):
     """Raised when the cart's restaurant no longer exists."""
 
 
+class CheckoutRestaurantClosedError(ValueError):
+    """Raised when the cart's restaurant is not accepting orders."""
+
+
 class CheckoutRestaurantMismatchError(ValueError):
     """Raised when a cart item belongs to a different restaurant."""
+
+
+class CheckoutInvalidCartQuantityError(ValueError):
+    """Raised when a stored cart quantity is invalid at checkout time."""
 
 
 class CheckoutCartCloseError(RuntimeError):
@@ -100,12 +110,25 @@ class CheckoutService:
         if not cart_data["items"]:
             raise EmptyCheckoutCartError("Cannot check out an empty cart")
 
+        # If a previous attempt saved the order but failed while closing the
+        # cart, recover that order before revalidating mutable restaurant/menu
+        # data. The customer must receive the order that was already charged.
+        existing_order = self.order_repository.get_by_cart_id(cart_data["id"])
+        if existing_order is not None:
+            self._close_cart(cart_data["id"])
+            return Order(**existing_order)
+
         # Retrieve the current restaurant information.
         restaurant_id = cart_data["restaurant_id"]
         restaurant = self.restaurant_repository.get_by_id(restaurant_id)
 
         if restaurant is None:
             raise CheckoutRestaurantNotFoundError(restaurant_id)
+
+        if not restaurant["is_open"]:
+            raise CheckoutRestaurantClosedError(
+                f"Restaurant '{restaurant_id}' is closed"
+            )
 
         # Re-read every menu item so the order uses current prices and names.
         order_items = []
@@ -130,7 +153,15 @@ class CheckoutService:
                     "A cart item belongs to a different restaurant"
                 )
 
-            quantity = cart_item["quantity"]
+            try:
+                validated_cart_item = CartItem(**cart_item)
+            except ValidationError as exc:
+                raise CheckoutInvalidCartQuantityError(
+                    "Invalid quantity for menu item "
+                    f"'{cart_item.get('menu_item_id')}'"
+                ) from exc
+
+            quantity = validated_cart_item.quantity
             unit_price = round(float(menu_item["price"]), 2)
 
             order_items.append(
@@ -151,6 +182,11 @@ class CheckoutService:
         delivery_fee = round(float(restaurant["delivery_fee"]), 2)
         total = round(subtotal + delivery_fee, 2)
 
+        resolved_delivery_address = self._resolve_delivery_address(
+            customer,
+            delivery_address,
+        )
+
         # Validate and construct the order.
         try:
             order_data = OrderCreate(
@@ -162,7 +198,7 @@ class CheckoutService:
                 subtotal=subtotal,
                 delivery_fee=delivery_fee,
                 total=total,
-                delivery_address=delivery_address,
+                delivery_address=resolved_delivery_address,
             )
         except ValidationError as exc:
             raise InvalidOrderError(str(exc)) from exc
@@ -171,12 +207,18 @@ class CheckoutService:
         saved_order = self.order_repository.create(order_data)
 
         # Close the cart only after the order has been saved successfully.
+        self._close_cart(cart_data["id"])
+
+        return Order(**saved_order)
+
+    def _close_cart(self, cart_id: str) -> None:
+        """Close a checked-out cart and normalize persistence failures."""
         try:
             closed_cart = self.cart_repository.close(
-                cart_data["id"],
+                cart_id,
                 status="checked_out",
             )
-        except CartNotActiveError as exc:
+        except (CartNotActiveError, CartDataError, OSError) as exc:
             raise CheckoutCartCloseError(
                 "The order was saved, but the cart could not be closed"
             ) from exc
@@ -186,4 +228,24 @@ class CheckoutService:
                 "The order was saved, but the cart could not be found to close"
             )
 
-        return Order(**saved_order)
+    @staticmethod
+    def _resolve_delivery_address(
+        customer: dict,
+        delivery_address: DeliveryAddress | dict | None,
+    ) -> DeliveryAddress | dict | None:
+        """Use an explicit address, otherwise the customer's saved default."""
+        if delivery_address is not None:
+            return delivery_address
+
+        addresses = customer.get("addresses", [])
+        if not addresses:
+            return None
+
+        return next(
+            (
+                address
+                for address in addresses
+                if address.get("is_default", False)
+            ),
+            addresses[0],
+        )

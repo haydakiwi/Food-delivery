@@ -1,15 +1,16 @@
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
-from app.core.config import DATA_PATH, MENU_ITEMS_PATH
-from app.repositories.menu_item_repository import MenuItemRepository
-from app.repositories.restaurant_repository import RestaurantRepository
+from app.api.dependencies.auth import require_roles
+from app.api.dependencies.services import get_restaurant_service
+from app.schemas.customer import CustomerPublic
 from app.schemas.menu import Menu
 from app.schemas.menu_item import MenuItem, MenuItemCreate, MenuItemUpdate
 from app.schemas.restaurant import Restaurant, RestaurantCreate, RestaurantUpdate
 from app.services.restaurant_service import (
     DuplicateRestaurantNameError,
+    InvalidRestaurantOwnerError,
     MenuItemNotFoundError,
     RestaurantNotFoundError,
     RestaurantService,
@@ -18,9 +19,32 @@ from app.services.restaurant_service import (
 
 router = APIRouter(prefix="/restaurants", tags=["Restaurants"])
 
-restaurant_repository = RestaurantRepository(DATA_PATH)
-menu_item_repository = MenuItemRepository(MENU_ITEMS_PATH)
-service = RestaurantService(restaurant_repository, menu_item_repository)
+RestaurantServiceDependency = Annotated[
+    RestaurantService, Depends(get_restaurant_service)
+]
+RestaurantManager = Annotated[
+    CustomerPublic,
+    Depends(require_roles("restaurant_owner", "admin")),
+]
+Administrator = Annotated[
+    CustomerPublic,
+    Depends(require_roles("admin")),
+]
+
+
+def _authorize_restaurant_management(
+    restaurant_id: str,
+    manager: CustomerPublic,
+    service: RestaurantService,
+) -> None:
+    restaurant = service.get_restaurant(restaurant_id)
+    if manager.role == "admin":
+        return
+    if restaurant.owner_id != manager.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Restaurant owners may only manage their own restaurant",
+        )
 
 
 @router.get(
@@ -34,6 +58,7 @@ service = RestaurantService(restaurant_repository, menu_item_repository)
     ),
 )
 def get_restaurants(
+    service: RestaurantServiceDependency,
     search: Annotated[
         str | None,
         Query(description="Case-insensitive text to find in a restaurant name"),
@@ -67,6 +92,7 @@ def get_restaurant(
         str,
         Path(description="Stable restaurant identifier", examples=["rest_001"]),
     ],
+    service: RestaurantServiceDependency,
 ) -> Restaurant:
     try:
         return service.get_restaurant(restaurant_id)
@@ -90,6 +116,7 @@ def get_restaurant_menu(
         str,
         Path(description="Stable restaurant identifier", examples=["rest_001"]),
     ],
+    service: RestaurantServiceDependency,
 ) -> Menu:
     try:
         return service.get_menu(restaurant_id)
@@ -115,6 +142,7 @@ def get_restaurant_menu_item(
         str,
         Path(description="Stable restaurant identifier", examples=["rest_001"]),
     ],
+    service: RestaurantServiceDependency,
     item_id: Annotated[
         str,
         Path(description="Stable menu-item identifier", examples=["item_001"]),
@@ -144,17 +172,28 @@ def get_restaurant_menu_item(
     summary="Create a restaurant",
     description="Create a new restaurant with a server-generated stable ID.",
     responses={
+        401: {"description": "Authentication required"},
+        403: {"description": "Administrator role required"},
         400: {"description": "A restaurant with this name already exists"},
         422: {"description": "Invalid restaurant data"},
     },
 )
-def create_restaurant(data: RestaurantCreate) -> Restaurant:
+def create_restaurant(
+    data: RestaurantCreate,
+    _admin: Administrator,
+    service: RestaurantServiceDependency,
+) -> Restaurant:
     try:
         return service.create_restaurant(data)
     except DuplicateRestaurantNameError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Restaurant '{data.name}' already exists",
+        ) from exc
+    except InvalidRestaurantOwnerError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"'{data.owner_id}' is not an active restaurant owner",
         ) from exc
 
 
@@ -165,6 +204,8 @@ def create_restaurant(data: RestaurantCreate) -> Restaurant:
     summary="Update a restaurant",
     description="Update selected fields of an existing restaurant.",
     responses={
+        401: {"description": "Authentication required"},
+        403: {"description": "Owner of this restaurant or administrator required"},
         400: {"description": "A restaurant with this name already exists"},
         404: {"description": "Restaurant not found"},
         422: {"description": "Invalid restaurant data"},
@@ -176,8 +217,11 @@ def update_restaurant(
         Path(description="Stable restaurant identifier", examples=["rest_001"]),
     ],
     data: RestaurantUpdate,
+    manager: RestaurantManager,
+    service: RestaurantServiceDependency,
 ) -> Restaurant:
     try:
+        _authorize_restaurant_management(restaurant_id, manager, service)
         return service.update_restaurant(restaurant_id, data)
     except RestaurantNotFoundError as exc:
         raise HTTPException(
@@ -198,6 +242,8 @@ def update_restaurant(
     summary="Add a menu item",
     description="Add a new menu item to an existing restaurant.",
     responses={
+        401: {"description": "Authentication required"},
+        403: {"description": "Owner of this restaurant or administrator required"},
         404: {"description": "Restaurant not found"},
         422: {"description": "Invalid menu item data"},
     },
@@ -208,8 +254,11 @@ def create_menu_item(
         Path(description="Stable restaurant identifier", examples=["rest_001"]),
     ],
     data: MenuItemCreate,
+    manager: RestaurantManager,
+    service: RestaurantServiceDependency,
 ) -> MenuItem:
     try:
+        _authorize_restaurant_management(restaurant_id, manager, service)
         return service.create_menu_item(restaurant_id, data)
     except RestaurantNotFoundError as exc:
         raise HTTPException(
@@ -225,6 +274,8 @@ def create_menu_item(
     summary="Update a menu item",
     description="Update selected fields of a menu item belonging to a restaurant.",
     responses={
+        401: {"description": "Authentication required"},
+        403: {"description": "Owner of this restaurant or administrator required"},
         404: {"description": "Restaurant or menu item not found"},
         422: {"description": "Invalid menu item data"},
     },
@@ -239,8 +290,11 @@ def update_menu_item(
         Path(description="Stable menu-item identifier", examples=["item_001"]),
     ],
     data: MenuItemUpdate,
+    manager: RestaurantManager,
+    service: RestaurantServiceDependency,
 ) -> MenuItem:
     try:
+        _authorize_restaurant_management(restaurant_id, manager, service)
         return service.update_menu_item(restaurant_id, item_id, data)
     except RestaurantNotFoundError as exc:
         raise HTTPException(

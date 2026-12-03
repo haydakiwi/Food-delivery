@@ -31,7 +31,9 @@ class OrderRepository(JsonRepository):
         """Validate and save a new order, returning it with its new ID.
 
         Raises InvalidOrderError (and writes nothing) if the totals are wrong
-        or required data is missing.
+        or required data is missing. A cart can create at most one order, so
+        retrying checkout after a cart-close failure returns the first order
+        instead of inserting a duplicate.
         """
         try:
             order = (
@@ -42,12 +44,24 @@ class OrderRepository(JsonRepository):
         except ValidationError as exc:
             raise InvalidOrderError(str(exc)) from exc
 
+        if order.cart_id is not None:
+            existing = self.get_by_cart_id(order.cart_id)
+            if existing is not None:
+                return existing
+
         record = {
             **order.model_dump(mode="json"),
             "status": "placed",
             "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }
         return self._insert(record)
+
+    def get_by_cart_id(self, cart_id: str) -> dict[str, Any] | None:
+        """Return the order created from a cart, if one already exists."""
+        for order in self._load():
+            if order.get("cart_id") == cart_id:
+                return order
+        return None
 
     def get_by_customer(self, customer_id: str) -> list[dict[str, Any]]:
         """Return a customer's orders, newest first."""

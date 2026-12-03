@@ -4,18 +4,23 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies.auth import (
     CurrentCustomer,
-    auth_service,
-    customer_service,
     require_roles,
 )
+from app.api.dependencies.services import get_auth_service, get_customer_service
 from app.repositories.customer_repository import DuplicateCustomerEmailError
 from app.schemas.auth import LoginRequest, TokenResponse
 from app.schemas.customer import CustomerCreate, CustomerPublic, CustomerUpdate
 from app.services.auth_service import InactiveCustomerError, InvalidCredentialsError
-from app.services.customer_service import CustomerNotFoundError
+from app.services.auth_service import AuthService
+from app.services.customer_service import CustomerNotFoundError, CustomerService
 
 
 router = APIRouter(tags=["Customers and authentication"])
+
+AuthServiceDependency = Annotated[AuthService, Depends(get_auth_service)]
+CustomerServiceDependency = Annotated[
+    CustomerService, Depends(get_customer_service)
+]
 
 
 @router.post(
@@ -25,7 +30,10 @@ router = APIRouter(tags=["Customers and authentication"])
     summary="Register a customer",
     responses={409: {"description": "Email address is already registered"}},
 )
-def register_customer(data: CustomerCreate) -> CustomerPublic:
+def register_customer(
+    data: CustomerCreate,
+    customer_service: CustomerServiceDependency,
+) -> CustomerPublic:
     try:
         return customer_service.register(data)
     except DuplicateCustomerEmailError as exc:
@@ -44,7 +52,7 @@ def register_customer(data: CustomerCreate) -> CustomerPublic:
         403: {"description": "Customer account is deactivated"},
     },
 )
-def login(data: LoginRequest) -> TokenResponse:
+def login(data: LoginRequest, auth_service: AuthServiceDependency) -> TokenResponse:
     try:
         return auth_service.login(data.email, data.password)
     except InvalidCredentialsError as exc:
@@ -76,7 +84,9 @@ def get_my_profile(customer: CurrentCustomer) -> CustomerPublic:
     responses={409: {"description": "Email address is already registered"}},
 )
 def update_my_profile(
-    data: CustomerUpdate, customer: CurrentCustomer
+    data: CustomerUpdate,
+    customer: CurrentCustomer,
+    customer_service: CustomerServiceDependency,
 ) -> CustomerPublic:
     try:
         return customer_service.update_customer(customer.id, data)
@@ -92,7 +102,10 @@ def update_my_profile(
     response_model=CustomerPublic,
     summary="Deactivate my customer account",
 )
-def deactivate_my_account(customer: CurrentCustomer) -> CustomerPublic:
+def deactivate_my_account(
+    customer: CurrentCustomer,
+    customer_service: CustomerServiceDependency,
+) -> CustomerPublic:
     return customer_service.deactivate_customer(customer.id)
 
 
@@ -108,6 +121,7 @@ def deactivate_my_account(customer: CurrentCustomer) -> CustomerPublic:
 def get_customer_as_admin(
     customer_id: str,
     _admin: Annotated[CustomerPublic, Depends(require_roles("admin"))],
+    customer_service: CustomerServiceDependency,
 ) -> CustomerPublic:
     try:
         return customer_service.get_customer(customer_id)

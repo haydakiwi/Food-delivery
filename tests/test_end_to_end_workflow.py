@@ -122,9 +122,18 @@ def test_customer_to_order_workflow_through_api_survives_restart(
     assert client.get(f"/orders/{order['id']}", headers=headers).json() == order
 
     # A later menu price change must not rewrite the saved order.
+    admin_login = client.post(
+        "/auth/login",
+        json={"email": "admin@example.com", "password": "Password123!"},
+    )
+    assert admin_login.status_code == 200
+    admin_headers = {
+        "Authorization": f"Bearer {admin_login.json()['access_token']}"
+    }
     assert client.patch(
         f"/restaurants/{restaurant['id']}/menu/items/{butter_chicken['id']}",
         json={"price": 99.99},
+        headers=admin_headers,
     ).status_code == 200
 
     # 6. Restart: a fresh application instance reading the same files.

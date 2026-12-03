@@ -2,15 +2,12 @@
 
 from app.repositories.cart_repository import (
     ActiveCartExistsError,
-    CartNotActiveError,
     CartRepository,
 )
 from app.repositories.customer_repository import CustomerRepository
 from app.repositories.menu_item_repository import MenuItemRepository
 from app.repositories.restaurant_repository import RestaurantRepository
 from app.schemas.cart import Cart, CartItem, CartResponse
-# from app.schemas.customer import Customer
-# from app.schemas.menu_item import MenuItem
 
 
 class CartCustomerNotFoundError(LookupError):

@@ -1,4 +1,5 @@
 from app.repositories.menu_item_repository import MenuItemRepository
+from app.repositories.customer_repository import CustomerRepository
 from app.repositories.restaurant_repository import RestaurantRepository
 from app.schemas.menu import Menu
 from app.schemas.menu_item import MenuItem, MenuItemCreate, MenuItemUpdate
@@ -17,14 +18,33 @@ class DuplicateRestaurantNameError(ValueError):
     """Raised when a restaurant with the same name already exists."""
 
 
+class InvalidRestaurantOwnerError(ValueError):
+    """Raised when owner_id is not an active restaurant-owner account."""
+
+
 class RestaurantService:
     def __init__(
         self,
         restaurant_repository: RestaurantRepository,
         menu_item_repository: MenuItemRepository | None = None,
+        customer_repository: CustomerRepository | None = None,
     ) -> None:
         self.restaurant_repository = restaurant_repository
         self.menu_item_repository = menu_item_repository
+        self.customer_repository = customer_repository
+
+    def _validate_owner(self, owner_id: str | None) -> None:
+        if owner_id is None:
+            return
+        if self.customer_repository is None:
+            raise InvalidRestaurantOwnerError(owner_id)
+        owner = self.customer_repository.get_by_id(owner_id)
+        if (
+            owner is None
+            or owner.get("role") != "restaurant_owner"
+            or not owner.get("is_active", False)
+        ):
+            raise InvalidRestaurantOwnerError(owner_id)
 
     def get_all_restaurants(
         self,
@@ -82,6 +102,7 @@ class RestaurantService:
 
     def create_restaurant(self, data: RestaurantCreate) -> Restaurant:
         """Create a restaurant after enforcing management business rules."""
+        self._validate_owner(data.owner_id)
         normalized_name = data.name.strip().casefold()
 
         for restaurant in self.restaurant_repository.get_all():

@@ -1,7 +1,9 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies.auth import CurrentCustomer, require_roles
-from app.core.config import ORDERS_PATH
+from app.api.dependencies.services import get_order_repository
 from app.repositories.order_repository import OrderRepository
 from app.schemas.order import Order
 
@@ -12,7 +14,9 @@ router = APIRouter(
     dependencies=[Depends(require_roles("customer"))],
 )
 
-order_repository = OrderRepository(ORDERS_PATH)
+OrderRepositoryDependency = Annotated[
+    OrderRepository, Depends(get_order_repository)
+]
 
 
 @router.get(
@@ -25,7 +29,10 @@ order_repository = OrderRepository(ORDERS_PATH)
         "Customers can only access their own order history."
     ),
 )
-def get_orders(customer: CurrentCustomer) -> list[Order]:
+def get_orders(
+    customer: CurrentCustomer,
+    order_repository: OrderRepositoryDependency,
+) -> list[Order]:
     return [
         Order(**order)
         for order in order_repository.get_by_customer(customer.id)
@@ -48,7 +55,11 @@ def get_orders(customer: CurrentCustomer) -> list[Order]:
         404: {"description": "Order not found for this customer"},
     },
 )
-def get_order(order_id: str, customer: CurrentCustomer) -> Order:
+def get_order(
+    order_id: str,
+    customer: CurrentCustomer,
+    order_repository: OrderRepositoryDependency,
+) -> Order:
     order = order_repository.get_by_id(order_id)
 
     if order is None or order["customer_id"] != customer.id:

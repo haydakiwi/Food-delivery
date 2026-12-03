@@ -3,6 +3,7 @@ from pydantic import BaseModel, Field
 
 class Restaurant(BaseModel):
     id: str
+    owner_id: str | None = None
     name: str
     cuisine: str
     rating: float
@@ -13,6 +14,7 @@ class Restaurant(BaseModel):
 
 
 class RestaurantCreate(BaseModel):
+    owner_id: str | None = Field(default=None, min_length=1)
     name: str = Field(min_length=1)
     cuisine: str = Field(min_length=1)
     rating: float = Field(ge=0, le=5)

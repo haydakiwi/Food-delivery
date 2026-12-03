@@ -11,9 +11,12 @@ from app.repositories.order_repository import OrderRepository
 from app.repositories.restaurant_repository import RestaurantRepository
 from app.services.cart_service import CartService
 from app.services.checkout_service import (
+    CheckoutCartCloseError,
     CheckoutCartNotFoundError,
+    CheckoutInvalidCartQuantityError,
     CheckoutMenuItemNotFoundError,
     CheckoutMenuItemUnavailableError,
+    CheckoutRestaurantClosedError,
     CheckoutRestaurantNotFoundError,
     EmptyCheckoutCartError,
     InactiveCheckoutCustomerError,
@@ -31,7 +34,16 @@ def checkout_service(tmp_path: Path):
             "password_hash": "test-hash",
             "role": "customer",
             "is_active": True,
-            "addresses": [],
+            "addresses": [
+                {
+                    "label": "Home",
+                    "street": "100 Test St",
+                    "city": "Vancouver",
+                    "province": "BC",
+                    "postal_code": "V1V 1V1",
+                    "is_default": True,
+                }
+            ],
             "created_at": "2026-11-10T00:00:00+00:00",
         },
         {
@@ -212,6 +224,37 @@ def test_checkout_uses_current_delivery_fee(checkout_service):
     assert order.total == 22.49
 
 
+def test_checkout_uses_customer_default_address(checkout_service):
+    service, cart_service, *_ = checkout_service
+
+    cart_service.add_item("cust_001", "item_001", 1)
+
+    order = service.checkout("cust_001")
+
+    assert order.delivery_address is not None
+    assert order.delivery_address.street == "100 Test St"
+    assert order.delivery_address.is_default is True
+
+
+def test_checkout_explicit_address_overrides_saved_default(checkout_service):
+    service, cart_service, *_ = checkout_service
+
+    cart_service.add_item("cust_001", "item_001", 1)
+    address = {
+        "label": "Office",
+        "street": "200 Work Ave",
+        "city": "Kelowna",
+        "province": "BC",
+        "postal_code": "V1Y 1Y1",
+        "is_default": False,
+    }
+
+    order = service.checkout("cust_001", address)
+
+    assert order.delivery_address is not None
+    assert order.delivery_address.street == "200 Work Ave"
+
+
 def test_checkout_rejects_customer_without_cart(checkout_service):
     service, *_ = checkout_service
 
@@ -283,6 +326,40 @@ def test_checkout_rejects_deleted_restaurant(checkout_service):
     assert cart_repo.get_by_id(cart.id)["status"] == "active"
 
 
+def test_checkout_rejects_closed_restaurant(checkout_service):
+    service, cart_service, cart_repo, order_repo, _, restaurant_repo = (
+        checkout_service
+    )
+
+    cart = cart_service.add_item("cust_001", "item_001", 1)
+    restaurant_repo.update("rest_001", {"is_open": False})
+
+    with pytest.raises(CheckoutRestaurantClosedError):
+        service.checkout("cust_001")
+
+    assert cart_repo.get_by_id(cart.id)["status"] == "active"
+    assert order_repo.get_by_customer("cust_001") == []
+
+
+def test_checkout_revalidates_cart_quantity(checkout_service, monkeypatch):
+    service, cart_service, cart_repo, order_repo, *_ = checkout_service
+
+    cart = cart_service.add_item("cust_001", "item_001", 1)
+    invalid_cart = cart_repo.get_by_id(cart.id)
+    invalid_cart["items"][0]["quantity"] = 51
+    monkeypatch.setattr(
+        cart_repo,
+        "get_active_by_customer",
+        lambda customer_id: invalid_cart,
+    )
+
+    with pytest.raises(CheckoutInvalidCartQuantityError):
+        service.checkout("cust_001")
+
+    assert cart_repo.get_by_id(cart.id)["status"] == "active"
+    assert order_repo.get_by_customer("cust_001") == []
+
+
 def test_failed_order_save_leaves_cart_active(checkout_service, monkeypatch):
     service, cart_service, cart_repo, order_repo, _, _ = checkout_service
 
@@ -302,6 +379,45 @@ def test_failed_order_save_leaves_cart_active(checkout_service, monkeypatch):
         {"menu_item_id": "item_001", "quantity": 1}
     ]
     assert order_repo.get_by_customer("cust_001") == []
+
+
+def test_cart_close_failure_retry_does_not_duplicate_order(
+    checkout_service,
+    monkeypatch,
+):
+    service, cart_service, cart_repo, order_repo, _, restaurant_repo = (
+        checkout_service
+    )
+
+    cart = cart_service.add_item("cust_001", "item_001", 1)
+    original_close = cart_repo.close
+    attempts = 0
+
+    def fail_once(cart_id, status="checked_out"):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise OSError("Simulated cart storage failure")
+        return original_close(cart_id, status)
+
+    monkeypatch.setattr(cart_repo, "close", fail_once)
+
+    with pytest.raises(CheckoutCartCloseError):
+        service.checkout("cust_001")
+
+    saved_after_failure = order_repo.get_by_customer("cust_001")
+    assert len(saved_after_failure) == 1
+    assert cart_repo.get_by_id(cart.id)["status"] == "active"
+
+    # Recovery returns the immutable saved order even if mutable restaurant
+    # data changes before the customer retries.
+    restaurant_repo.update("rest_001", {"is_open": False})
+
+    recovered_order = service.checkout("cust_001")
+
+    assert recovered_order.id == saved_after_failure[0]["id"]
+    assert len(order_repo.get_by_customer("cust_001")) == 1
+    assert cart_repo.get_by_id(cart.id)["status"] == "checked_out"
 
 
 def test_checkout_order_survives_repository_restart(checkout_service):

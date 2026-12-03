@@ -7,7 +7,9 @@ architecture. Milestone 1 provides restaurant discovery and menu browsing.
 Milestone 2 integrates these into one working system: customer accounts,
 authentication and authorization, a shopping cart with backend-calculated
 totals, checkout, and persisted orders, all reachable through the REST API and
-the browser frontend.
+the browser frontend. Milestone 3 adds role-scoped restaurant management,
+administrative reporting, and centralized dependency wiring as the foundation
+for the order-lifecycle and delivery work.
 
 ## M2 integrated workflow
 
@@ -94,8 +96,18 @@ return a password hash. Protected operations require
 `Authorization: Bearer <access_token>`; invalid or missing authentication
 returns HTTP 401, while inactive accounts and insufficient roles return HTTP 403.
 
-The seed customers use the password `Password123!`. `cust_003` is intentionally
-inactive for demonstrating the deactivated-account rule.
+The demo accounts all use the password `Password123!`:
+
+| Role | Email | Purpose |
+| --- | --- | --- |
+| `customer` | `alice@example.com` | Customer browsing, cart, checkout and orders |
+| `restaurant_owner` | `owner@example.com` | Manage the assigned restaurant and menu |
+| `delivery_manager` | `dispatch@example.com` | Order/delivery management endpoints added by the delivery subsystem |
+| `admin` | `admin@example.com` | Create restaurants and view reports |
+
+`cust_003` (`carla@example.com`) is intentionally inactive for demonstrating
+the deactivated-account rule. Public registration always creates the
+`customer` role; clients cannot self-promote by sending a staff role.
 
 ## Cart, checkout, and orders
 
@@ -169,12 +181,17 @@ POST  /restaurants/{restaurant_id}/menu/items
 PATCH /restaurants/{restaurant_id}/menu/items/{item_id}
 ```
 
-These management endpoints do not currently require authentication.
+`POST /restaurants` is restricted to `admin`. The remaining update and menu
+management endpoints allow `admin`, or the `restaurant_owner` whose customer
+ID matches the restaurant's `owner_id`. Missing authentication returns HTTP
+401; a valid account with the wrong role or ownership returns HTTP 403. Public
+restaurant and menu `GET` endpoints remain unauthenticated.
 
 The request body contains the restaurant fields:
 
 ```json
 {
+  "owner_id": "cust_005",
   "name": "Example Restaurant",
   "cuisine": "Japanese",
   "rating": 4.5,
@@ -184,6 +201,22 @@ The request body contains the restaurant fields:
   "address": "123 Main St"
 }
 ```
+
+## Administrative reports
+
+All report endpoints require the `admin` role:
+
+| Method | Path | Rule |
+| --- | --- | --- |
+| GET | `/reports/revenue-by-restaurant` | Sum delivered-order subtotals by restaurant |
+| GET | `/reports/top-items?limit=10` | Rank item snapshots across non-cancelled orders |
+| GET | `/reports/order-status-counts` | Return every agreed status, including zero counts |
+
+Revenue excludes delivery fees because the restaurant subtotal is the
+restaurant's revenue. Cancelled orders are excluded. Top-item quantities come
+from immutable order snapshots rather than current menu data. Results are
+deterministic: numeric rankings are descending, then ties are sorted by name
+and stable ID. Empty data is a valid report result.
 
 ## Data and configuration
 
@@ -214,6 +247,11 @@ Writes go to a temporary file first and then replace the original, so a crash
 cannot leave a half-written file.
 
 Tests use temporary files and do not modify committed application data.
+
+Repository and service instances are constructed in
+`app/api/dependencies/services.py`. Route handlers receive them through FastAPI
+dependencies, so tests and later subsystems can replace a service without
+rewiring route modules.
 
 ## Run the tests
 

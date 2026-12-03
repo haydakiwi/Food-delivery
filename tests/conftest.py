@@ -1,8 +1,8 @@
+
 """Shared pytest fixtures for API tests.
 
-The application is imported only after the test data path is configured.  This
-keeps tests isolated from ``data/restaurants.json`` and lets each failure test
-start the app with its own data source.
+The application is imported only after the test data path is configured. This
+keeps tests isolated from the committed data directory.
 """
 
 from __future__ import annotations
@@ -139,7 +139,7 @@ def _clear_application_modules() -> None:
 def client_factory(
     monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[Callable[..., TestClient]]:
-    """Build a test client configured to read from a chosen data file."""
+    """Build a test client configured to read from chosen data files."""
 
     clients: list[TestClient] = []
 
@@ -149,8 +149,23 @@ def client_factory(
         customers_path: Path | None = None,
         carts_path: Path | None = None,
         orders_path: Path | None = None,
+        drivers_path: Path | None = None,
+        deliveries_path: Path | None = None,
     ) -> TestClient:
+        # Keep new repositories isolated from committed application data.
+        if drivers_path is None:
+            drivers_path = data_path.parent / "drivers.json"
+            if not drivers_path.exists():
+                drivers_path.write_text("[]\n", encoding="utf-8")
+
+        if deliveries_path is None:
+            deliveries_path = data_path.parent / "deliveries.json"
+            if not deliveries_path.exists():
+                deliveries_path.write_text("[]\n", encoding="utf-8")
+
         monkeypatch.setenv("DATA_PATH", str(data_path))
+        monkeypatch.setenv("DRIVERS_PATH", str(drivers_path))
+        monkeypatch.setenv("DELIVERIES_PATH", str(deliveries_path))
 
         if menu_items_path is not None:
             monkeypatch.setenv("MENU_ITEMS_PATH", str(menu_items_path))
@@ -171,6 +186,12 @@ def client_factory(
         config = importlib.import_module("app.core.config")
 
         monkeypatch.setattr(config, "DATA_PATH", str(data_path), raising=False)
+        monkeypatch.setattr(
+            config, "DRIVERS_PATH", str(drivers_path), raising=False
+        )
+        monkeypatch.setattr(
+            config, "DELIVERIES_PATH", str(deliveries_path), raising=False
+        )
 
         if menu_items_path is not None:
             monkeypatch.setattr(

@@ -4,7 +4,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from app.repositories.json_repository import JsonRepository, RepositoryDataError
-from app.schemas.order import Order, OrderCreate
+from app.schemas.order import Order, OrderCreate, OrderStatus
 
 
 class OrderDataError(RepositoryDataError):
@@ -16,11 +16,7 @@ class InvalidOrderError(ValueError):
 
 
 class OrderRepository(JsonRepository):
-    """Single owner of orders.json (path from ORDERS_PATH).
-
-    Orders are append-only in M2: there is no update or delete, so a saved
-    order always shows exactly what the customer was charged.
-    """
+    """Single owner of orders.json."""
 
     entity_name = "order"
     id_prefix = "ord"
@@ -28,13 +24,7 @@ class OrderRepository(JsonRepository):
     required_fields = ("customer_id", "restaurant_id", "items", "total")
 
     def create(self, order_data: dict[str, Any] | OrderCreate) -> dict[str, Any]:
-        """Validate and save a new order, returning it with its new ID.
-
-        Raises InvalidOrderError (and writes nothing) if the totals are wrong
-        or required data is missing. A cart can create at most one order, so
-        retrying checkout after a cart-close failure returns the first order
-        instead of inserting a duplicate.
-        """
+        """Create an order, returning an existing order for a retried cart."""
         try:
             order = (
                 order_data
@@ -57,16 +47,48 @@ class OrderRepository(JsonRepository):
         return self._insert(record)
 
     def get_by_cart_id(self, cart_id: str) -> dict[str, Any] | None:
-        """Return the order created from a cart, if one already exists."""
         for order in self._load():
             if order.get("cart_id") == cart_id:
                 return order
         return None
 
     def get_by_customer(self, customer_id: str) -> list[dict[str, Any]]:
-        """Return a customer's orders, newest first."""
         orders = [o for o in self._load() if o["customer_id"] == customer_id]
-        return sorted(orders, key=lambda o: (o["created_at"], o["id"]), reverse=True)
+        return sorted(
+            orders,
+            key=lambda o: (o["created_at"], o["id"]),
+            reverse=True,
+        )
+
+    def get_by_restaurant(self, restaurant_id: str) -> list[dict[str, Any]]:
+        """Return orders belonging to one restaurant, newest first."""
+        orders = [
+            order
+            for order in self._load()
+            if order["restaurant_id"] == restaurant_id
+        ]
+        return sorted(
+            orders,
+            key=lambda order: (order["created_at"], order["id"]),
+            reverse=True,
+        )
+
+    def update_status(
+        self,
+        order_id: str,
+        new_status: OrderStatus,
+    ) -> dict[str, Any] | None:
+        """Persist a status change. Transition rules belong to OrderService."""
+        updated = self._update_record(order_id, {"status": new_status})
+        if updated is None:
+            return None
+
+        try:
+            return Order(**updated).model_dump(mode="json")
+        except ValidationError as exc:
+            raise OrderDataError(
+                f"Updated order '{order_id}' is invalid: {exc}"
+            ) from exc
 
     def _load(self) -> list[dict[str, Any]]:
         orders = super()._load()
@@ -75,6 +97,7 @@ class OrderRepository(JsonRepository):
                 Order(**order)
             except ValidationError as exc:
                 raise OrderDataError(
-                    f"Order at position {index} is invalid: {exc.errors()[0]['msg']}"
+                    f"Order at position {index} is invalid: "
+                    f"{exc.errors()[0]['msg']}"
                 ) from exc
         return orders

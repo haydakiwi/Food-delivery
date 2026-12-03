@@ -4,8 +4,16 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.customer import DeliveryAddress
 
-# M2 only creates orders. The full lifecycle (preparing, delivered, ...) is M3.
-OrderStatus = Literal["placed"]
+
+OrderStatus = Literal[
+    "placed",
+    "accepted",
+    "preparing",
+    "ready_for_pickup",
+    "out_for_delivery",
+    "delivered",
+    "cancelled",
+]
 
 _HALF_CENT = 0.005
 
@@ -57,3 +65,9 @@ class Order(OrderCreate):
     id: str
     status: OrderStatus = "placed"
     created_at: str
+
+
+class OrderStatusUpdate(BaseModel):
+    """Requested restaurant-side order lifecycle transition."""
+
+    new_status: OrderStatus

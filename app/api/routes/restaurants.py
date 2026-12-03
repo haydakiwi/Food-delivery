@@ -3,9 +3,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 from app.api.dependencies.auth import require_roles
-from app.api.dependencies.services import get_restaurant_service
+from app.api.dependencies.services import (
+    get_order_repository,
+    get_restaurant_service,
+)
 from app.schemas.customer import CustomerPublic
+from app.repositories.order_repository import OrderRepository
 from app.schemas.menu import Menu
+from app.schemas.order import Order
 from app.schemas.menu_item import MenuItem, MenuItemCreate, MenuItemUpdate
 from app.schemas.restaurant import Restaurant, RestaurantCreate, RestaurantUpdate
 from app.services.restaurant_service import (
@@ -21,6 +26,9 @@ router = APIRouter(prefix="/restaurants", tags=["Restaurants"])
 
 RestaurantServiceDependency = Annotated[
     RestaurantService, Depends(get_restaurant_service)
+]
+OrderRepositoryDependency = Annotated[
+    OrderRepository, Depends(get_order_repository)
 ]
 RestaurantManager = Annotated[
     CustomerPublic,
@@ -101,6 +109,42 @@ def get_restaurant(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Restaurant '{restaurant_id}' not found",
         ) from exc
+
+
+@router.get(
+    "/{restaurant_id}/orders",
+    response_model=list[Order],
+    status_code=status.HTTP_200_OK,
+    summary="Get orders for a restaurant",
+    description=(
+        "Return orders belonging to a restaurant, newest first. "
+        "Restaurant owners can only access their own restaurant's orders; "
+        "administrators can access any restaurant's orders."
+    ),
+    responses={
+        401: {"description": "Authentication required"},
+        403: {"description": "Owner of this restaurant or administrator required"},
+        404: {"description": "Restaurant not found"},
+    },
+)
+def get_restaurant_orders(
+    restaurant_id: str,
+    manager: RestaurantManager,
+    service: RestaurantServiceDependency,
+    order_repository: OrderRepositoryDependency,
+) -> list[Order]:
+    try:
+        _authorize_restaurant_management(restaurant_id, manager, service)
+    except RestaurantNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Restaurant '{restaurant_id}' not found",
+        ) from exc
+
+    return [
+        Order(**order)
+        for order in order_repository.get_by_restaurant(restaurant_id)
+    ]
 
 
 @router.get(

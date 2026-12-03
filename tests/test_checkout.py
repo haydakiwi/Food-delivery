@@ -128,6 +128,14 @@ def test_customer_can_checkout_and_cart_is_closed(
     assert order["subtotal"] == 37.97
     assert order["delivery_fee"] == 3.99
     assert order["total"] == 41.96
+    assert order["delivery_address"] == {
+        "label": "Home",
+        "street": "1000 Davie St",
+        "city": "Vancouver",
+        "province": "BC",
+        "postal_code": "V6E 1M3",
+        "is_default": True,
+    }
 
     cart_response = checkout_api_client.get("/carts", headers=headers)
     assert cart_response.status_code == 200
@@ -191,6 +199,35 @@ def test_checkout_rejects_item_that_became_unavailable(
     cart_response = checkout_api_client.get("/carts", headers=headers)
     assert cart_response.status_code == 200
     assert cart_response.json() is not None
+    assert cart_response.json()["status"] == "active"
+
+
+def test_checkout_rejects_closed_restaurant(
+    checkout_api_client: TestClient,
+    restaurant_data_file: Path,
+):
+    token = _login(checkout_api_client)
+    headers = _headers(token)
+
+    _add_item(checkout_api_client, headers, "item_001", 1)
+
+    restaurants = json.loads(
+        restaurant_data_file.read_text(encoding="utf-8")
+    )
+    restaurant = next(item for item in restaurants if item["id"] == "1")
+    restaurant["is_open"] = False
+    restaurant_data_file.write_text(
+        json.dumps(restaurants),
+        encoding="utf-8",
+    )
+
+    response = checkout_api_client.post("/checkout", headers=headers)
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Restaurant '1' is closed"
+
+    cart_response = checkout_api_client.get("/carts", headers=headers)
+    assert cart_response.status_code == 200
     assert cart_response.json()["status"] == "active"
 
 

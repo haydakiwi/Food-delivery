@@ -26,6 +26,7 @@ EXISTING_ORDER = {
     **ORDER_INPUT,
     "id": "ord_001",
     "customer_id": "cust_002",
+    "cart_id": "cart_existing",
     "status": "placed",
     "created_at": "2026-11-09T00:00:00+00:00",
     "delivery_address": None,
@@ -62,6 +63,17 @@ def test_created_order_survives_restart(order_file):
     saved = restarted.get_by_id("ord_002")
     assert saved["items"][0]["unit_price"] == 6.50
     assert saved["cart_id"] == "cart_001"
+
+
+def test_create_is_idempotent_for_same_cart(order_file):
+    repo = OrderRepository(order_file)
+
+    first = repo.create(ORDER_INPUT)
+    second = repo.create(ORDER_INPUT)
+
+    assert second == first
+    assert repo.get_by_cart_id("cart_001") == first
+    assert len(repo.get_all()) == 2
 
 
 def test_create_never_reuses_an_id(tmp_path):
@@ -102,7 +114,7 @@ def test_create_rejects_missing_customer(order_file):
 def test_get_by_customer_returns_only_their_orders_newest_first(order_file):
     repo = OrderRepository(order_file)
     first = repo.create(ORDER_INPUT)
-    second = repo.create(ORDER_INPUT)
+    second = repo.create({**ORDER_INPUT, "cart_id": "cart_002"})
     orders = repo.get_by_customer("cust_001")
     assert [o["id"] for o in orders] == [second["id"], first["id"]]
     assert repo.get_by_customer("cust_404") == []

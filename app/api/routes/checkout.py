@@ -11,8 +11,10 @@ from app.services.checkout_service import (
     CheckoutCartCloseError,
     CheckoutCartNotFoundError,
     CheckoutCustomerNotFoundError,
+    CheckoutInvalidCartQuantityError,
     CheckoutMenuItemNotFoundError,
     CheckoutMenuItemUnavailableError,
+    CheckoutRestaurantClosedError,
     CheckoutRestaurantMismatchError,
     CheckoutRestaurantNotFoundError,
     CheckoutService,
@@ -73,7 +75,9 @@ def checkout(
         ) from exc
     except (
         EmptyCheckoutCartError,
+        CheckoutInvalidCartQuantityError,
         CheckoutMenuItemUnavailableError,
+        CheckoutRestaurantClosedError,
         CheckoutRestaurantMismatchError,
     ) as exc:
         raise HTTPException(

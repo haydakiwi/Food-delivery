@@ -1,224 +1,71 @@
-const state = {
-  selectedRestaurant: null,
-};
+// Crew Eats frontend: one page, five steps that unlock in order.
+//
+//   1 Sign in  ->  2 Choose a restaurant  ->  3 Pick your dishes
+//   ->  4 Your order (review, then place)  ->  5 Order status
+//
+// The backend decides what each account may do. The role chosen at sign in only
+// says what the person expects; if it doesn't match the account's real role
+// (from GET /customers/me), sign-in is refused with a message.
 
-const $ = (id) => document.getElementById(id);
-
-// Shared client from api.js: merges headers correctly, adds the saved token,
-// and throws ApiError with a readable message.
 const { api } = window.FoodApi;
 
-function showCartError(error) {
-  $("cart-total").textContent = `Cart update failed: ${error.message}`;
-  $("cart-total").classList.add("error");
+// Roles and demo accounts
+
+// The four role groups M3 requires.
+const AREAS = {
+  customer: { role: "customer", title: "Customer" },
+  restaurant: { role: "restaurant_owner", title: "Restaurant manager" },
+  delivery: { role: "delivery_manager", title: "Delivery & orders" },
+  admin: { role: "admin", title: "Admin & reports" },
+};
+
+// Seed accounts from data/customers.json (all use Password123!).
+const DEMO_ACCOUNTS = {
+  customer: { email: "alice@example.com", password: "Password123!" },
+  restaurant: { email: "owner@example.com", password: "Password123!" },
+  delivery: { email: "dispatch@example.com", password: "Password123!" },
+  admin: { email: "admin@example.com", password: "Password123!" },
+};
+
+// Order progress shown in step 5. Only "placed" exists in the backend today;
+// the rest follow the team's proposed M3 lifecycle and light up once it lands.
+const ORDER_STEPS = [
+  ["placed", "Placed"],
+  ["accepted", "Accepted"],
+  ["preparing", "Preparing"],
+  ["ready_for_pickup", "Ready"],
+  ["out_for_delivery", "On the way"],
+  ["delivered", "Delivered"],
+];
+
+function areaForRole(role) {
+  return Object.keys(AREAS).find((key) => AREAS[key].role === role) || null;
 }
 
-function restaurantCard(restaurant) {
-  const card = document.createElement("article");
-  card.className = "restaurant-card";
-  card.innerHTML = `
-    <h3>${escapeHtml(restaurant.name)}</h3>
-    <p>${escapeHtml(restaurant.cuisine)} · ${restaurant.rating.toFixed(1)}/5</p>
-    <p>${restaurant.delivery_time_minutes} min · $${restaurant.delivery_fee.toFixed(2)} delivery</p>
-    <p>${restaurant.is_open ? "Open" : "Closed"}</p>
-    <p>${escapeHtml(restaurant.address)}</p>
-  `;
+// State and helpers
 
-  const viewButton = document.createElement("button");
-  viewButton.textContent = "View details";
-  viewButton.addEventListener("click", () => loadRestaurant(restaurant.id));
+const state = {
+  me: null,
+  signInArea: "customer",
+  authMode: "signin", // "signin" | "register"
+  authMessage: null, // { text, kind } shown above the sign-in form
+  restaurantSearch: "",
+  restaurant: null, // the chosen restaurant
+  menu: [], // its menu items
+  dishSearch: "",
+  menuById: new Map(),
+  cart: null,
+  cartRestaurant: null,
+  reviewing: false,
+  editingAddress: false,
+  orders: [], // newest first
+  accountOpen: false,
+};
 
-  const editButton = document.createElement("button");
-  editButton.textContent = "Edit";
-  editButton.className = "secondary";
-  editButton.style.marginLeft = "8px";
-  editButton.addEventListener("click", () => fillForm(restaurant));
-
-  card.append(viewButton, editButton);
-  return card;
-}
-
-async function login() {
-  try {
-    const result = await api("/auth/login", {
-      method: "POST",
-      body: JSON.stringify({
-        email: $("login-email").value,
-        password: $("login-password").value,
-      }),
-    });
-
-    localStorage.setItem("token", result.access_token);
-
-    $("login-status").textContent = "Login successful";
-  } catch (error) {
-    $("login-status").textContent = error.message;
-  }
-}
-
-async function loadRestaurants() {
-  const params = new URLSearchParams();
-  const search = $("search").value.trim();
-  const cuisine = $("cuisine").value.trim();
-  const isOpen = $("open-status").value;
-
-  if (search) params.set("search", search);
-  if (cuisine) params.set("cuisine", cuisine);
-  if (isOpen) params.set("is_open", isOpen);
-
-  $("list-status").textContent = "Loading restaurants...";
-  $("restaurant-list").replaceChildren();
-
-  try {
-    const restaurants = await api(`/restaurants?${params.toString()}`);
-    $("list-status").textContent = `${restaurants.length} restaurant(s) found.`;
-
-    if (!restaurants.length) {
-      $("list-status").textContent = "No restaurants matched your filters.";
-      return;
-    }
-
-    const fragment = document.createDocumentFragment();
-    restaurants.forEach((restaurant) =>
-      fragment.appendChild(restaurantCard(restaurant)),
-    );
-    $("restaurant-list").appendChild(fragment);
-  } catch (error) {
-    $("list-status").textContent =
-      `Could not load restaurants: ${error.message}`;
-    $("list-status").classList.add("error");
-  }
-}
-
-async function loadRestaurant(id) {
-  try {
-    const [restaurant, menu] = await Promise.all([
-      api(`/restaurants/${encodeURIComponent(id)}`),
-      api(`/restaurants/${encodeURIComponent(id)}/menu`),
-    ]);
-
-    state.selectedRestaurant = restaurant;
-
-    $("details-panel").classList.remove("hidden");
-
-    $("restaurant-name").textContent = restaurant.name;
-
-    $("restaurant-details").innerHTML = `
-      <p><strong>Cuisine:</strong> ${escapeHtml(restaurant.cuisine)}</p>
-      <p><strong>Rating:</strong> ${restaurant.rating.toFixed(1)}/5</p>
-      <p><strong>Delivery:</strong> ${restaurant.delivery_time_minutes} minutes,
-        $${restaurant.delivery_fee.toFixed(2)}</p>
-      <p><strong>Status:</strong> ${restaurant.is_open ? "Open" : "Closed"}</p>
-      <p><strong>Address:</strong> ${escapeHtml(restaurant.address)}</p>
-    `;
-
-    const menuList = $("menu-list");
-
-    menuList.replaceChildren();
-
-    if (!menu.items.length) {
-      menuList.textContent = "No menu items found.";
-      return;
-    }
-
-    menu.items.forEach((item) => {
-      const element = document.createElement("article");
-
-      element.className = "menu-item";
-
-      element.innerHTML = `
-        <h4>${escapeHtml(item.name)} — $${item.price.toFixed(2)}</h4>
-        <p>${escapeHtml(item.description)}</p>
-        <p>${escapeHtml(item.category)} · ${item.is_available ? "Available" : "Unavailable"}</p>
-      `;
-
-      const addButton = document.createElement("button");
-
-      if (!item.is_available) {
-        addButton.disabled = true;
-        addButton.textContent = "Unavailable";
-      } else {
-        addButton.textContent = "Add To Cart";
-
-        addButton.addEventListener("click", () => {
-          addToCart(item.id);
-        });
-      }
-
-      element.appendChild(addButton);
-
-      menuList.appendChild(element);
-    });
-
-    $("details-panel").scrollIntoView({
-      behavior: "smooth",
-    });
-  } catch (error) {
-    alert(`Could not load restaurant: ${error.message}`);
-  }
-}
-
-function fillForm(restaurant) {
-  $("restaurant-id").value = restaurant.id;
-  $("restaurant-name-input").value = restaurant.name;
-  $("restaurant-cuisine").value = restaurant.cuisine;
-  $("restaurant-rating").value = restaurant.rating;
-  $("restaurant-time").value = restaurant.delivery_time_minutes;
-  $("restaurant-fee").value = restaurant.delivery_fee;
-  $("restaurant-address").value = restaurant.address;
-  $("restaurant-open").checked = restaurant.is_open;
-  $("save-restaurant").textContent = "Update restaurant";
-  $("restaurant-form").scrollIntoView({ behavior: "smooth" });
-}
-
-function resetForm() {
-  $("restaurant-form").reset();
-  $("restaurant-id").value = "";
-  $("save-restaurant").textContent = "Create restaurant";
-  $("form-status").textContent = "";
-  $("form-status").classList.remove("error");
-}
-
-async function saveRestaurant(event) {
-  event.preventDefault();
-
-  const id = $("restaurant-id").value;
-  const payload = {
-    name: $("restaurant-name-input").value.trim(),
-    cuisine: $("restaurant-cuisine").value.trim(),
-    rating: Number($("restaurant-rating").value),
-    delivery_time_minutes: Number($("restaurant-time").value),
-    delivery_fee: Number($("restaurant-fee").value),
-    is_open: $("restaurant-open").checked,
-    address: $("restaurant-address").value.trim(),
-  };
-
-  $("form-status").textContent = "Saving...";
-  $("form-status").classList.remove("error");
-
-  try {
-    const path = id ? `/restaurants/${encodeURIComponent(id)}` : "/restaurants";
-    const method = id ? "PATCH" : "POST";
-    await api(path, {
-      method,
-      body: JSON.stringify(payload),
-    });
-
-    $("form-status").textContent = id
-      ? "Restaurant updated successfully."
-      : "Restaurant created successfully.";
-
-    resetForm();
-    await loadRestaurants();
-  } catch (error) {
-    $("form-status").textContent =
-      `Could not save restaurant: ${error.message}`;
-    $("form-status").classList.add("error");
-  }
-}
+const $ = (selector, root = document) => root.querySelector(selector);
 
 function escapeHtml(value) {
-  return String(value)
+  return String(value ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
@@ -226,273 +73,916 @@ function escapeHtml(value) {
     .replaceAll("'", "&#039;");
 }
 
-$("filter-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  loadRestaurants();
-});
+function money(value) {
+  return `$${Number(value || 0).toFixed(2)}`;
+}
 
-$("clear-filters").addEventListener("click", () => {
-  $("search").value = "";
-  $("cuisine").value = "";
-  $("open-status").value = "";
-  loadRestaurants();
-});
-$("close-details").addEventListener("click", () => {
-  $("details-panel").classList.add("hidden");
-});
+function firstName(name) {
+  return String(name || "").trim().split(/\s+/)[0] || "there";
+}
 
-async function registerCustomer() {
-  if (
-    !$("register-name").value.trim() ||
-    !$("register-email").value.trim() ||
-    !$("register-password").value.trim() ||
-    !$("register-phone").value.trim() ||
-    !$("register-street").value.trim() ||
-    !$("register-city").value.trim() ||
-    !$("register-province").value.trim() ||
-    !$("register-postal").value.trim()
-  ) {
-    $("register-status").textContent = "Please fill in all fields.";
+function formatDate(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? ""
+    : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+function statusLabel(status) {
+  const known = ORDER_STEPS.find(([key]) => key === status);
+  if (known) return known[1];
+  const text = String(status || "").replaceAll("_", " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function addressLine(address) {
+  if (!address) return "No address";
+  return `${address.street}, ${address.city}, ${address.province} ${address.postal_code}`;
+}
+
+function defaultAddress() {
+  const addresses = (state.me && state.me.addresses) || [];
+  return addresses.find((a) => a.is_default) || addresses[0] || null;
+}
+
+function cartCount() {
+  return state.cart ? state.cart.items.reduce((sum, line) => sum + line.quantity, 0) : 0;
+}
+
+function body(stepId) {
+  return $(`#${stepId} .step-body`);
+}
+
+function lockStep(stepId, text) {
+  const section = $(`#${stepId}`);
+  section.classList.add("locked");
+  section.classList.remove("done");
+  body(stepId).innerHTML = `<p class="locked-note">${escapeHtml(text)}</p>`;
+}
+
+function openStep(stepId, { done = false } = {}) {
+  const section = $(`#${stepId}`);
+  section.classList.remove("locked");
+  section.classList.toggle("done", done);
+}
+
+function scrollToStep(stepId) {
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  $(`#${stepId}`).scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+}
+
+let toastTimer = null;
+function toast(text, kind = "info") {
+  const element = $("#toast");
+  element.className = `toast ${kind === "error" ? "error" : ""}`;
+  element.textContent = text;
+  element.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    element.hidden = true;
+  }, 3800);
+}
+
+// Wraps api(): an expired or invalid session signs the person out.
+async function request(path, options) {
+  try {
+    return await api(path, options);
+  } catch (error) {
+    if (error.status === 401 && localStorage.getItem("token")) {
+      signOut({ text: "Your session ended. Sign in again to continue.", kind: "info" });
+    }
+    throw error;
+  }
+}
+ 
+// Session
+
+async function signIn(email, password, area) {
+  const result = await api("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+  localStorage.setItem("token", result.access_token);
+
+  const me = await api("/customers/me");
+  const actual = areaForRole(me.role);
+  if (actual !== area) {
+    localStorage.removeItem("token");
+    const expected = actual ? `“${AREAS[actual].title}”` : "another option";
+    throw new Error(`${me.email} isn't a ${AREAS[area].title.toLowerCase()} account. Choose ${expected} to sign in.`);
+  }
+  state.me = me;
+}
+
+function signOut(message = null) {
+  localStorage.removeItem("token");
+  Object.assign(state, {
+    me: null,
+    restaurant: null,
+    menu: [],
+    cart: null,
+    cartRestaurant: null,
+    reviewing: false,
+    editingAddress: false,
+    orders: [],
+    accountOpen: false,
+    authMode: "signin",
+    authMessage: message,
+  });
+  renderAll();
+  scrollToStep("step-signin");
+}
+
+// Loads everything a signed-in customer needs: cart, its restaurant, orders.
+async function loadCustomerData() {
+  const [cart, orders] = await Promise.all([request("/carts"), request("/orders")]);
+  state.orders = orders || [];
+  await setCart(cart);
+  if (!state.restaurant && state.cartRestaurant) {
+    await chooseRestaurant(state.cartRestaurant.id, { scroll: false });
+  }
+}
+
+async function setCart(cart) {
+  state.cart = cart && cart.items && cart.items.length ? cart : null;
+  if (!state.cart) {
+    state.cartRestaurant = null;
+    state.reviewing = false;
+    return;
+  }
+  if (!state.cartRestaurant || state.cartRestaurant.id !== state.cart.restaurant_id) {
+    state.cartRestaurant = await api(`/restaurants/${encodeURIComponent(state.cart.restaurant_id)}`);
+  }
+  const missing = state.cart.items.some((line) => !state.menuById.has(line.menu_item_id));
+  if (missing) {
+    const menu = await api(`/restaurants/${encodeURIComponent(state.cart.restaurant_id)}/menu`);
+    menu.items.forEach((item) => state.menuById.set(item.id, item));
+  }
+}
+
+// Top bar and account panel
+
+function renderSession() {
+  const session = $("#session");
+  if (!state.me) {
+    session.hidden = true;
+    session.innerHTML = "";
+    return;
+  }
+  const isCustomer = state.me.role === "customer";
+  session.hidden = false;
+  session.innerHTML = `
+    <div class="who">
+      <strong>${escapeHtml(state.me.name)}</strong>
+      <span>${escapeHtml(AREAS[areaForRole(state.me.role)]?.title || state.me.role)}</span>
+    </div>
+    ${isCustomer ? `<button type="button" class="btn btn-quiet" data-action="toggle-account"
+      aria-expanded="${state.accountOpen}" aria-controls="account">Account</button>` : ""}
+    <button type="button" class="btn btn-quiet" data-action="sign-out">Sign out</button>`;
+}
+
+function renderAccount() {
+  const panel = $("#account");
+  if (!state.me || !state.accountOpen) {
+    panel.hidden = true;
+    panel.innerHTML = "";
+    return;
+  }
+  panel.hidden = false;
+  panel.innerHTML = `
+    <div class="panel-head">
+      <h2 id="account-title">Your account</h2>
+      <button type="button" class="link-button" data-action="toggle-account">Close</button>
+    </div>
+    <form id="profile-form" class="form-grid two">
+      <label class="field">Full name <input id="acc-name" value="${escapeHtml(state.me.name)}" required></label>
+      <label class="field">Phone <input id="acc-phone" type="tel" value="${escapeHtml(state.me.phone || "")}"></label>
+      <p class="muted span-2">Signed in as ${escapeHtml(state.me.email)}. Change your delivery address in step 4.</p>
+      <p id="profile-message" class="message span-2" role="status"></p>
+      <div class="span-2"><button class="btn" type="submit">Save changes</button></div>
+    </form>
+    <div class="danger-zone">
+      <h3>Deactivate account</h3>
+      <p>You'll be signed out and won't be able to sign in again. Your past orders are kept.</p>
+      <p id="deactivate-message" class="message error" role="alert"></p>
+      <button type="button" class="btn btn-danger" data-action="deactivate">Deactivate my account</button>
+    </div>`;
+}
+
+// Step 1: sign in / register
+
+function renderSignIn() {
+  if (state.me) {
+    openStep("step-signin", { done: true });
+    body("step-signin").innerHTML = `
+      <p class="done-note">Signed in as <strong>${escapeHtml(state.me.name)}</strong>
+        (${escapeHtml(state.me.email)}).</p>`;
+    return;
+  }
+  openStep("step-signin");
+
+  const message = state.authMessage
+    ? `<p class="message ${state.authMessage.kind}" role="status">${escapeHtml(state.authMessage.text)}</p>`
+    : "";
+
+  if (state.authMode === "register") {
+    body("step-signin").innerHTML = `
+      ${message}
+      <form id="register-form" class="form-grid two auth-form" novalidate>
+        <label class="field span-2">Full name <input id="reg-name" autocomplete="name" required></label>
+        <label class="field">Email <input id="reg-email" type="email" autocomplete="email" required></label>
+        <label class="field">Password <input id="reg-password" type="password" autocomplete="new-password" required></label>
+        <label class="field">Phone <input id="reg-phone" type="tel" autocomplete="tel" required></label>
+        <label class="field">Street address <input id="reg-street" autocomplete="street-address" required></label>
+        <label class="field">City <input id="reg-city" autocomplete="address-level2" required></label>
+        <label class="field">Province <input id="reg-province" autocomplete="address-level1" required></label>
+        <label class="field">Postal code <input id="reg-postal" autocomplete="postal-code" required></label>
+        <p id="register-message" class="message error span-2" role="alert"></p>
+        <div class="span-2 form-actions">
+          <button class="btn" type="submit">Create account</button>
+          <button type="button" class="link-button" data-action="auth-mode" data-mode="signin">I already have an account</button>
+        </div>
+      </form>`;
     return;
   }
 
-  try {
-    await api("/customers/register", {
-      method: "POST",
-      body: JSON.stringify({
-        name: $("register-name").value,
-        email: $("register-email").value,
-        password: $("register-password").value,
-        phone: $("register-phone").value,
+  const area = state.signInArea;
+  const demo = DEMO_ACCOUNTS[area];
+  const roleOptions = Object.entries(AREAS)
+    .map(
+      ([key, info]) => `
+      <label class="role-option">
+        <input type="radio" name="area" value="${key}"${key === area ? " checked" : ""}>
+        <span>${escapeHtml(info.title)}</span>
+      </label>`,
+    )
+    .join("");
 
-        addresses: [
-          {
-            label: "Home",
-            street: $("register-street").value,
-            city: $("register-city").value,
-            province: $("register-province").value,
-            postal_code: $("register-postal").value,
-            is_default: true,
-          },
-        ],
-      }),
-    });
-
-    $("register-status").textContent = "Registration successful";
-  } catch (error) {
-    $("register-status").textContent = error.message;
-  }
+  body("step-signin").innerHTML = `
+    ${message}
+    <form id="signin-form" class="form-grid auth-form" novalidate>
+      <fieldset class="role-picker">
+        <legend>Sign in as</legend>
+        ${roleOptions}
+      </fieldset>
+      <div class="form-grid two">
+        <label class="field">Email <input id="signin-email" type="email" autocomplete="username" required></label>
+        <label class="field">Password <input id="signin-password" type="password" autocomplete="current-password" required></label>
+      </div>
+      <p class="demo-hint">
+        ${
+          demo
+            ? `Demo account: <strong>${escapeHtml(demo.email)}</strong> / ${escapeHtml(demo.password)}
+               <button type="button" class="link-button" data-action="use-demo">Fill it in</button>`
+            : "No demo account for this role yet."
+        }
+      </p>
+      <p id="signin-message" class="message error" role="alert"></p>
+      <div class="form-actions">
+        <button class="btn" type="submit">Sign in</button>
+        ${
+          area === "customer"
+            ? `<button type="button" class="link-button" data-action="auth-mode" data-mode="register">Create a customer account</button>`
+            : ""
+        }
+      </div>
+    </form>`;
 }
 
-async function addToCart(menuItemId) {
-  try {
-    await api("/carts/items", {
-      method: "POST",
-      body: JSON.stringify({
-        menu_item_id: menuItemId,
-        quantity: 1,
-      }),
-    });
+// Step 2: choose a restaurant
 
-    await loadCart();
-  } catch (error) {
-    alert(error.message || "Could not add item to cart");
-  }
+function renderRestaurantStep() {
+  if (!state.me) return lockStep("step-restaurant", "Sign in to see restaurants.");
+  openStep("step-restaurant", { done: Boolean(state.restaurant) });
+  body("step-restaurant").innerHTML = `
+    <p class="step-intro">What are you hungry for, ${escapeHtml(firstName(state.me.name))}?</p>
+    <input id="restaurant-search" class="search-box" type="search" placeholder="Search restaurants or cuisines"
+      aria-label="Search restaurants" value="${escapeHtml(state.restaurantSearch)}">
+    <ul id="restaurant-results" class="restaurant-list"></ul>`;
+  loadRestaurantResults();
 }
 
-async function loadCart() {
-  const token = localStorage.getItem("token");
-
+async function loadRestaurantResults() {
+  const list = $("#restaurant-results");
+  if (!list) return;
+  const params = new URLSearchParams();
+  if (state.restaurantSearch) params.set("search", state.restaurantSearch);
   try {
-    const result = await api("/carts", {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
-
-    if (!result) {
-      $("cart-items").textContent = "Your cart is empty.";
-
-      $("cart-total").textContent = "";
-
+    const restaurants = await api(`/restaurants?${params}`);
+    if (!restaurants.length) {
+      list.innerHTML = `<li class="muted">No restaurants match “${escapeHtml(state.restaurantSearch)}”.</li>`;
       return;
     }
-
-    $("cart-items").innerHTML = result.items
-      .map(
-        (item) => `
-          <div class="menu-item">
-            <strong>${escapeHtml(item.menu_item_id)}</strong><br>
-
-            <button
-              onclick="updateQuantity(
-                '${escapeHtml(item.menu_item_id)}',
-                ${item.quantity - 1}
-              )"
-            >
-              -
-            </button>
-
-            ${item.quantity}
-
-            <button
-              onclick="updateQuantity(
-                '${escapeHtml(item.menu_item_id)}',
-                ${item.quantity + 1}
-              )"
-            >
-              +
-            </button>
-
-            <br>
-
-            <button
-              onclick="removeFromCart(
-                '${escapeHtml(item.menu_item_id)}'
-              )"
-            >
-              Remove
-            </button>
-          </div>
-        `,
-      )
+    list.innerHTML = restaurants
+      .map((r) => {
+        const chosen = state.restaurant && state.restaurant.id === r.id;
+        return `
+        <li>
+          <button type="button" class="restaurant-row${chosen ? " is-chosen" : ""}${r.is_open ? "" : " is-closed"}"
+            data-action="choose-restaurant" data-id="${escapeHtml(r.id)}" aria-pressed="${chosen}">
+            <span class="name">${escapeHtml(r.name)}</span>
+            <span class="facts">${escapeHtml(r.cuisine)}, ★ ${Number(r.rating).toFixed(1)}, ${r.delivery_time_minutes} min,
+              ${money(r.delivery_fee)} delivery</span>
+            <span class="pill ${r.is_open ? "open" : "closed"}">${r.is_open ? "Open" : "Closed"}</span>
+          </button>
+        </li>`;
+      })
       .join("");
-
-    $("cart-total").classList.remove("error");
-    $("cart-total").innerHTML = `
-      <strong>Subtotal:</strong> $${result.subtotal.toFixed(2)}<br>
-      <strong>Delivery Fee:</strong> $${result.delivery_fee.toFixed(2)}<br>
-      <strong>Total:</strong> $${result.total.toFixed(2)}
-    `;
   } catch (error) {
-    $("cart-total").textContent = error.message;
+    list.innerHTML = `<li class="message error">Restaurants couldn't load: ${escapeHtml(error.message)}</li>`;
   }
 }
 
-async function removeFromCart(menuItemId) {
+async function chooseRestaurant(id, { scroll = true } = {}) {
   try {
-    await api(`/carts/items/${encodeURIComponent(menuItemId)}`, {
-      method: "DELETE",
-    });
-    await loadCart();
+    const [restaurant, menu] = await Promise.all([
+      api(`/restaurants/${encodeURIComponent(id)}`),
+      api(`/restaurants/${encodeURIComponent(id)}/menu`),
+    ]);
+    state.restaurant = restaurant;
+    state.menu = menu.items;
+    state.dishSearch = "";
+    menu.items.forEach((item) => state.menuById.set(item.id, item));
   } catch (error) {
-    showCartError(error);
+    toast(`That restaurant couldn't load: ${error.message}`, "error");
+    return;
   }
+  renderAll();
+  if (scroll) scrollToStep("step-menu");
 }
 
-async function updateQuantity(menuItemId, quantity) {
-  if (quantity <= 0) {
-    await removeFromCart(menuItemId);
+// Step 3: pick dishes
+
+function renderMenuStep() {
+  if (!state.me) return lockStep("step-menu", "Sign in, then choose a restaurant.");
+  if (!state.restaurant) return lockStep("step-menu", "Choose a restaurant to see its menu.");
+  openStep("step-menu", { done: Boolean(state.cart) });
+
+  const r = state.restaurant;
+  body("step-menu").innerHTML = `
+    <div class="restaurant-banner">
+      <h3>${escapeHtml(r.name)}</h3>
+      <p>${escapeHtml(r.cuisine)}, ★ ${Number(r.rating).toFixed(1)}, ${r.delivery_time_minutes} min,
+        ${money(r.delivery_fee)} delivery. ${escapeHtml(r.address)}</p>
+      ${r.is_open ? "" : `<p class="pill closed">Closed right now. You can look, but not order.</p>`}
+    </div>
+    <input id="dish-search" class="search-box" type="search" placeholder="Search dishes"
+      aria-label="Search dishes" value="${escapeHtml(state.dishSearch)}">
+    <div id="menu-results"></div>`;
+  renderMenuResults();
+}
+
+function renderMenuResults() {
+  const box = $("#menu-results");
+  if (!box) return;
+  const query = state.dishSearch.toLowerCase();
+  const items = state.menu.filter((item) =>
+    [item.name, item.description, item.category].some((text) => String(text).toLowerCase().includes(query)),
+  );
+  if (!items.length) {
+    box.innerHTML = `<p class="muted">No dishes match “${escapeHtml(state.dishSearch)}”.</p>`;
     return;
   }
 
+  const groups = new Map();
+  items.forEach((item) => {
+    if (!groups.has(item.category)) groups.set(item.category, []);
+    groups.get(item.category).push(item);
+  });
+
+  box.innerHTML = [...groups.entries()]
+    .map(
+      ([category, group]) => `
+      <h3 class="menu-category">${escapeHtml(category)}</h3>
+      <ul class="menu-items">
+        ${group
+          .map((item) => {
+            const inCart = state.cart?.items.find((line) => line.menu_item_id === item.id);
+            const canAdd = item.is_available && state.restaurant.is_open;
+            const label = !item.is_available ? "Unavailable" : !state.restaurant.is_open ? "Closed" : "Add";
+            return `
+            <li class="menu-item${item.is_available ? "" : " is-unavailable"}">
+              <div>
+                <strong>${escapeHtml(item.name)}</strong>
+                <p class="muted">${escapeHtml(item.description)}</p>
+              </div>
+              <span class="price">${money(item.price)}</span>
+              <span class="in-cart">${inCart ? `${inCart.quantity} in order` : ""}</span>
+              <button type="button" class="btn" data-action="add" data-item="${escapeHtml(item.id)}"
+                ${canAdd ? "" : "disabled"}>${label}</button>
+            </li>`;
+          })
+          .join("")}
+      </ul>`,
+    )
+    .join("");
+}
+
+async function addDish(itemId, button) {
+  const item = state.menuById.get(itemId);
+  button.disabled = true;
   try {
-    await api(`/carts/items/${encodeURIComponent(menuItemId)}`, {
-      method: "PATCH",
-      body: JSON.stringify({ quantity }),
+    const cart = await request("/carts/items", {
+      method: "POST",
+      body: JSON.stringify({ menu_item_id: itemId, quantity: 1 }),
     });
-    await loadCart();
+    const wasEmpty = !state.cart;
+    await setCart(cart);
+    state.reviewing = false;
+    renderAll();
+    toast(wasEmpty ? `Added ${item.name}. Your order is open in step 4.` : `Added ${item.name}.`);
   } catch (error) {
-    showCartError(error);
+    toast(error.message, "error");
+    button.disabled = false;
+  }
+}
+
+// Step 4: your order (edit, then review, then place)
+
+function addressBlock() {
+  const address = defaultAddress();
+  if (state.editingAddress || !address) {
+    const a = address || { street: "", city: "", province: "", postal_code: "" };
+    return `
+      <form id="address-form" class="form-grid two address-form">
+        <label class="field span-2">Street address <input id="addr-street" value="${escapeHtml(a.street)}" required></label>
+        <label class="field">City <input id="addr-city" value="${escapeHtml(a.city)}" required></label>
+        <label class="field">Province <input id="addr-province" value="${escapeHtml(a.province)}" required></label>
+        <label class="field">Postal code <input id="addr-postal" value="${escapeHtml(a.postal_code)}" required></label>
+        <p class="muted span-2">Saved to your account. Past orders keep the address they were sent to.</p>
+        <p id="address-message" class="message error span-2" role="alert"></p>
+        <div class="span-2 form-actions">
+          <button class="btn" type="submit">Save address</button>
+          ${address ? `<button type="button" class="link-button" data-action="cancel-address">Cancel</button>` : ""}
+        </div>
+      </form>`;
+  }
+  return `
+    <div class="address-current">
+      <p>${escapeHtml(addressLine(address))}</p>
+      <button type="button" class="link-button" data-action="edit-address">Change address</button>
+    </div>`;
+}
+
+function orderLines({ editable }) {
+  return state.cart.items
+    .map((line) => {
+      const item = state.menuById.get(line.menu_item_id);
+      const name = item ? item.name : line.menu_item_id;
+      const price = item ? item.price : 0;
+      const quantity = editable
+        ? `<div class="stepper" role="group" aria-label="Quantity of ${escapeHtml(name)}">
+             <button type="button" data-action="qty" data-item="${escapeHtml(line.menu_item_id)}"
+               data-qty="${line.quantity - 1}" aria-label="One fewer ${escapeHtml(name)}">−</button>
+             <output>${line.quantity}</output>
+             <button type="button" data-action="qty" data-item="${escapeHtml(line.menu_item_id)}"
+               data-qty="${line.quantity + 1}" aria-label="One more ${escapeHtml(name)}">+</button>
+           </div>`
+        : `<span class="muted">× ${line.quantity}</span>`;
+      return `
+        <li class="ticket-line">
+          <div><div class="name">${escapeHtml(name)}</div><div class="each">${money(price)} each</div></div>
+          ${quantity}
+          <span class="amount">${money(price * line.quantity)}</span>
+        </li>`;
+    })
+    .join("");
+}
+
+function totalsBlock(source) {
+  return `
+    <div class="ticket-totals">
+      <div><span>Subtotal</span><span>${money(source.subtotal)}</span></div>
+      <div><span>Delivery fee</span><span>${money(source.delivery_fee)}</span></div>
+      <div class="grand"><span>Total</span><span>${money(source.total)}</span></div>
+    </div>`;
+}
+
+function renderOrderStep() {
+  if (!state.me) return lockStep("step-order", "Sign in and add dishes to start an order.");
+  if (!state.cart) return lockStep("step-order", "Add a dish to start your order.");
+  openStep("step-order");
+
+  const restaurantName = state.cartRestaurant ? state.cartRestaurant.name : "Your order";
+  const address = defaultAddress();
+
+  if (state.reviewing) {
+    body("step-order").innerHTML = `
+      <article class="ticket perforated order-ticket">
+        <div class="ticket-head">
+          <h3>Check your order from ${escapeHtml(restaurantName)}</h3>
+        </div>
+        <ul class="ticket-lines">${orderLines({ editable: false })}</ul>
+        ${totalsBlock(state.cart)}
+        <div class="deliver-to"><h4>Deliver to</h4><p>${escapeHtml(addressLine(address))}</p></div>
+        <p class="muted">Prices are checked again when you place the order.</p>
+        <p id="order-message" class="message error" role="alert"></p>
+        <div class="form-actions">
+          <button type="button" class="btn" data-action="place-order">Place order (${money(state.cart.total)})</button>
+          <button type="button" class="link-button" data-action="back-to-edit">Back to edit</button>
+        </div>
+      </article>`;
+    return;
+  }
+
+  body("step-order").innerHTML = `
+    <article class="ticket perforated order-ticket">
+      <div class="ticket-head">
+        <h3>${escapeHtml(restaurantName)}</h3>
+        <button type="button" class="link-button" data-action="clear-cart">Empty order</button>
+      </div>
+      <ul class="ticket-lines">${orderLines({ editable: true })}</ul>
+      ${totalsBlock(state.cart)}
+      <div class="deliver-to"><h4>Deliver to</h4>${addressBlock()}</div>
+      <p id="order-message" class="message error" role="alert"></p>
+      <button type="button" class="btn btn-wide" data-action="review"
+        ${address && !state.editingAddress ? "" : "disabled"}>Review order</button>
+    </article>`;
+}
+
+async function setQuantity(itemId, quantity) {
+  try {
+    const path = `/carts/items/${encodeURIComponent(itemId)}`;
+    const cart =
+      quantity <= 0
+        ? await request(path, { method: "DELETE" })
+        : await request(path, { method: "PATCH", body: JSON.stringify({ quantity }) });
+    await setCart(cart);
+    renderAll();
+  } catch (error) {
+    const message = $("#order-message");
+    if (message) message.textContent = `That change didn't save: ${error.message}`;
   }
 }
 
 async function clearCart() {
   try {
-    await api("/carts/items", { method: "DELETE" });
-    await loadCart();
+    await request("/carts/items", { method: "DELETE" });
+    await setCart(null);
+    renderAll();
   } catch (error) {
-    showCartError(error);
+    const message = $("#order-message");
+    if (message) message.textContent = `The order couldn't be emptied: ${error.message}`;
   }
 }
 
-async function checkout() {
-  const token = localStorage.getItem("token");
+async function saveAddress() {
+  const message = $("#address-message");
+  const fields = {
+    street: $("#addr-street").value.trim(),
+    city: $("#addr-city").value.trim(),
+    province: $("#addr-province").value.trim(),
+    postal_code: $("#addr-postal").value.trim(),
+  };
+  if (Object.values(fields).some((value) => !value)) {
+    message.textContent = "Fill in every address field.";
+    return;
+  }
+
+  const addresses = [...(state.me.addresses || [])];
+  let index = addresses.findIndex((a) => a.is_default);
+  if (index < 0) index = addresses.length ? 0 : addresses.length;
+  addresses[index] = { label: addresses[index]?.label || "Home", ...fields, is_default: true };
 
   try {
-    const result = await api("/checkout", {
+    state.me = await request("/customers/me", { method: "PATCH", body: JSON.stringify({ addresses }) });
+    state.editingAddress = false;
+    renderAll();
+    toast("Address saved. New orders go here.");
+  } catch (error) {
+    message.textContent = `Address wasn't saved: ${error.message}`;
+  }
+}
+
+async function placeOrder(button) {
+  const message = $("#order-message");
+  button.disabled = true;
+  button.textContent = "Placing order…";
+  try {
+    const order = await request("/checkout", {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+      body: JSON.stringify(defaultAddress()),
     });
-
-    $("checkout-status").innerHTML = `
-      Checkout successful<br>
-      Order ID: ${escapeHtml(result.id)}<br>
-      Status: ${escapeHtml(result.status)}
-    `;
-
-    await loadCart();
-    await loadOrders();
+    state.orders = [order, ...state.orders.filter((o) => o.id !== order.id)];
+    await setCart(null);
+    $("#toast").hidden = true;
+    renderAll();
+    scrollToStep("step-track");
   } catch (error) {
-    $("checkout-status").textContent = error.message;
+    button.disabled = false;
+    button.textContent = "Place order";
+    message.textContent = `Your order wasn't placed: ${error.message}`;
+    // The cart may have changed (e.g. a dish became unavailable); refresh it.
+    try {
+      await setCart(await request("/carts"));
+      renderMenuResults();
+    } catch {
+      /* keep the message above */
+    }
   }
 }
 
-async function loadOrders() {
-  const token = localStorage.getItem("token");
+// Step 5: order status, driver, past orders
 
-  try {
-    const result = await api("/orders", {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
+function tracker(status) {
+  if (status === "cancelled") {
+    return `<p class="pill closed">Cancelled</p>`;
+  }
+  const current = ORDER_STEPS.findIndex(([key]) => key === status);
+  return `
+    <ol class="tracker" aria-label="Order progress">
+      ${ORDER_STEPS.map(([key, label], i) => {
+        const cls = i < current ? "past" : i === current ? "current" : "";
+        return `<li class="${cls}"${i === current ? ' aria-current="step"' : ""}>${label}</li>`;
+      }).join("")}
+    </ol>`;
+}
 
-    $("orders-list").innerHTML = result
-      .map(
-        (order) => `
-    <div class="panel">
-      <h3>${escapeHtml(order.restaurant_name)}</h3>
+// Driver details come from the delivery record once delivery endpoints exist.
+function driverBlock(order) {
+  const driver = order.delivery && order.delivery.driver;
+  if (driver) {
+    return `<p><strong>${escapeHtml(driver.name)}</strong>${driver.phone ? `, ${escapeHtml(driver.phone)}` : ""}</p>`;
+  }
+  if (order.status === "cancelled") return `<p class="muted">No driver. This order was cancelled.</p>`;
+  return `<p class="muted">Not assigned yet. A driver is assigned when the restaurant has your order ready.</p>`;
+}
 
-      <p>
-        <strong>Order ID:</strong> ${escapeHtml(order.id)}
-      </p>
+function renderTrackStep() {
+  if (!state.me) return lockStep("step-track", "Your order status shows here after you place an order.");
+  if (!state.orders.length) return lockStep("step-track", "Place an order to see its status here.");
+  openStep("step-track");
 
-      <p>
-        <strong>Status:</strong> ${escapeHtml(order.status)}
-      </p>
-
-      <p>
-        <strong>Total:</strong> $${order.total}
-      </p>
-
-      <p>
-        <strong>Created:</strong>
-        ${new Date(order.created_at).toLocaleString()}
-      </p>
-
-      <h4>Items</h4>
-
-      <ul>
-        ${order.items
+  const [latest, ...past] = state.orders;
+  body("step-track").innerHTML = `
+    <article class="ticket perforated order-ticket latest-order">
+      <div class="ticket-head">
+        <h3>${escapeHtml(latest.restaurant_name)}</h3>
+        <span class="pill status">${escapeHtml(statusLabel(latest.status))}</span>
+      </div>
+      <p class="order-meta">Order ${escapeHtml(latest.id)}, placed ${escapeHtml(formatDate(latest.created_at))}</p>
+      ${tracker(latest.status)}
+      <div class="info-grid">
+        <div><h4>Deliver to</h4><p>${escapeHtml(addressLine(latest.delivery_address))}</p></div>
+        <div><h4>Driver</h4>${driverBlock(latest)}</div>
+      </div>
+      <ul class="ticket-lines">
+        ${latest.items
           .map(
-            (item) => `
-              <li>
-                ${escapeHtml(item.name)}
-                × ${item.quantity}
-                ($${item.line_total})
-              </li>
-            `,
+            (item) => `<li class="ticket-line">
+              <span class="name">${escapeHtml(item.name)}</span>
+              <span class="muted">${item.quantity} × ${money(item.unit_price)}</span>
+              <span class="amount">${money(item.line_total)}</span></li>`,
           )
           .join("")}
       </ul>
-    </div>
-  `,
-      )
-      .join("");
+      ${totalsBlock(latest)}
+    </article>
+    ${
+      past.length
+        ? `<details class="past-orders">
+             <summary>Past orders (${past.length})</summary>
+             <ul>
+               ${past
+                 .map(
+                   (o) => `<li>
+                     <span><strong>${escapeHtml(o.restaurant_name)}</strong>
+                       <span class="muted">${escapeHtml(formatDate(o.created_at))}, to ${escapeHtml(addressLine(o.delivery_address))}</span></span>
+                     <span class="pill status">${escapeHtml(statusLabel(o.status))}</span>
+                     <span class="amount">${money(o.total)}</span>
+                   </li>`,
+                 )
+                 .join("")}
+             </ul>
+           </details>`
+        : ""
+    }`;
+}
+
+// Staff accounts
+
+const STAFF_TOOLS = {
+  restaurant: ["Open or close your restaurant", "Change dish prices", "Mark dishes available or unavailable", "Add new dishes"],
+  delivery: ["See orders by status", "Move an order to its next step", "Create a delivery and assign a driver", "Mark a delivery as delivered"],
+  admin: ["Revenue by restaurant", "Most-ordered dishes", "Orders by status"],
+};
+
+function renderStaff() {
+  const area = state.me ? areaForRole(state.me.role) : null;
+  const isStaff = Boolean(area && area !== "customer");
+
+  document.querySelectorAll(".customer-step").forEach((section) => {
+    section.hidden = isStaff;
+  });
+  const staff = $("#staff");
+  staff.hidden = !isStaff;
+  if (!isStaff) return;
+
+  $("#staff-title").textContent = AREAS[area].title;
+  body("staff").innerHTML = `
+    <p class="step-intro">Coming to this section:</p>
+    <ul class="workspace-list">${STAFF_TOOLS[area].map((t) => `<li>${escapeHtml(t)}</li>`).join("")}</ul>
+    <p class="muted">Until these tools are added here, use the API docs at <a href="/docs">/docs</a>.</p>`;
+}
+
+// Render everything
+
+function renderAll() {
+  renderSession();
+  renderAccount();
+  renderSignIn();
+  renderStaff();
+  if (state.me && state.me.role !== "customer") return;
+  renderRestaurantStep();
+  renderMenuStep();
+  renderOrderStep();
+  renderTrackStep();
+}
+
+// Events (delegated, so re-rendered content needs no re-wiring)
+
+document.addEventListener("click", async (event) => {
+  const target = event.target.closest("[data-action]");
+  if (!target) return;
+  const { action } = target.dataset;
+
+  if (action === "sign-out") signOut({ text: "You're signed out.", kind: "ok" });
+  if (action === "auth-mode") {
+    state.authMode = target.dataset.mode;
+    state.authMessage = null;
+    renderSignIn();
+  }
+  if (action === "use-demo") {
+    const demo = DEMO_ACCOUNTS[state.signInArea];
+    $("#signin-email").value = demo.email;
+    $("#signin-password").value = demo.password;
+  }
+  if (action === "toggle-account") {
+    state.accountOpen = !state.accountOpen;
+    renderSession();
+    renderAccount();
+    if (state.accountOpen) $("#account").scrollIntoView({ block: "start" });
+  }
+  if (action === "deactivate") deactivateAccount();
+  if (action === "choose-restaurant") chooseRestaurant(target.dataset.id);
+  if (action === "add") addDish(target.dataset.item, target);
+  if (action === "qty") setQuantity(target.dataset.item, Number(target.dataset.qty));
+  if (action === "clear-cart") clearCart();
+  if (action === "edit-address") {
+    state.editingAddress = true;
+    renderOrderStep();
+    $("#addr-street")?.focus();
+  }
+  if (action === "cancel-address") {
+    state.editingAddress = false;
+    renderOrderStep();
+  }
+  if (action === "review") {
+    state.reviewing = true;
+    renderOrderStep();
+    scrollToStep("step-order");
+  }
+  if (action === "back-to-edit") {
+    state.reviewing = false;
+    renderOrderStep();
+  }
+  if (action === "place-order") placeOrder(target);
+});
+
+document.addEventListener("change", (event) => {
+  if (event.target.name === "area") {
+    state.signInArea = event.target.value;
+    state.authMessage = null;
+    renderSignIn();
+    $(`input[name=area][value=${state.signInArea}]`)?.focus();
+  }
+});
+
+let searchTimer = null;
+document.addEventListener("input", (event) => {
+  if (event.target.id === "restaurant-search") {
+    state.restaurantSearch = event.target.value.trim();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadRestaurantResults, 250);
+  }
+  if (event.target.id === "dish-search") {
+    state.dishSearch = event.target.value.trim();
+    renderMenuResults();
+  }
+});
+
+document.addEventListener("submit", async (event) => {
+  const form = event.target;
+  event.preventDefault();
+
+  if (form.id === "signin-form") {
+    const message = $("#signin-message");
+    const email = $("#signin-email").value.trim();
+    const password = $("#signin-password").value;
+    if (!email || !password) {
+      message.textContent = "Enter your email and password.";
+      return;
+    }
+    try {
+      await signIn(email, password, state.signInArea);
+      state.authMessage = null;
+      if (state.me.role === "customer") await loadCustomerData();
+      renderAll();
+      scrollToStep(state.me.role === "customer" ? "step-restaurant" : "staff");
+    } catch (error) {
+      message.textContent = error.message;
+    }
+  }
+
+  if (form.id === "register-form") {
+    const message = $("#register-message");
+    const value = (id) => $(`#${id}`).value.trim();
+    const ids = ["reg-name", "reg-email", "reg-password", "reg-phone", "reg-street", "reg-city", "reg-province", "reg-postal"];
+    if (ids.some((id) => !value(id))) {
+      message.textContent = "Fill in every field.";
+      return;
+    }
+    try {
+      await api("/customers/register", {
+        method: "POST",
+        body: JSON.stringify({
+          name: value("reg-name"),
+          email: value("reg-email"),
+          password: $("#reg-password").value,
+          phone: value("reg-phone"),
+          addresses: [
+            {
+              label: "Home",
+              street: value("reg-street"),
+              city: value("reg-city"),
+              province: value("reg-province"),
+              postal_code: value("reg-postal"),
+              is_default: true,
+            },
+          ],
+        }),
+      });
+      await signIn(value("reg-email"), $("#reg-password").value, "customer");
+      await loadCustomerData();
+      renderAll();
+      toast("Welcome to Crew Eats. Your account is ready.");
+      scrollToStep("step-restaurant");
+    } catch (error) {
+      message.textContent = error.message;
+    }
+  }
+
+  if (form.id === "address-form") saveAddress();
+  if (form.id === "profile-form") saveProfile();
+});
+
+async function saveProfile() {
+  const message = $("#profile-message");
+  const name = $("#acc-name").value.trim();
+  if (!name) {
+    message.className = "message error span-2";
+    message.textContent = "Enter your name.";
+    return;
+  }
+  const payload = { name };
+  const phone = $("#acc-phone").value.trim();
+  if (phone) payload.phone = phone;
+  try {
+    state.me = await request("/customers/me", { method: "PATCH", body: JSON.stringify(payload) });
+    renderSession();
+    renderSignIn();
+    message.className = "message ok span-2";
+    message.textContent = "Changes saved.";
   } catch (error) {
-    $("orders-list").textContent = error.message;
+    message.className = "message error span-2";
+    message.textContent = `Changes weren't saved: ${error.message}`;
   }
 }
 
-$("restaurant-form").addEventListener("submit", saveRestaurant);
-$("reset-form").addEventListener("click", resetForm);
-$("login-btn").addEventListener("click", login);
-$("register-btn").addEventListener("click", registerCustomer);
-$("load-cart-btn").addEventListener("click", loadCart);
-$("checkout-btn").addEventListener("click", checkout);
-$("orders-btn").addEventListener("click", loadOrders);
-$("clear-cart-btn").addEventListener("click", clearCart);
-loadRestaurants();
+async function deactivateAccount() {
+  const ok = window.confirm(
+    "Deactivate your account? You'll be signed out and won't be able to sign in again. Your past orders are kept.",
+  );
+  if (!ok) return;
+  try {
+    await request("/customers/me/deactivate", { method: "POST" });
+    signOut({ text: "Your account is deactivated.", kind: "info" });
+  } catch (error) {
+    $("#deactivate-message").textContent = `Your account wasn't deactivated: ${error.message}`;
+  }
+}
+
+// Start
+
+(async function start() {
+  if (localStorage.getItem("token")) {
+    try {
+      state.me = await api("/customers/me");
+      if (state.me.role === "customer") await loadCustomerData();
+    } catch {
+      localStorage.removeItem("token");
+      state.me = null;
+    }
+  }
+  renderAll();
+})();

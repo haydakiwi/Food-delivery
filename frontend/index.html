@@ -4,183 +4,82 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Food Delivery</title>
+  <meta name="theme-color" content="#ffb81c">
+  <title>Crew Eats</title>
+  <link rel="preload" href="/frontend/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/frontend/styles.css">
 </head>
 
 <body>
-  <header class="hero">
-    <div>
-      <p class="eyebrow">Food Delivery</p>
-      <h1>Find a restaurant</h1>
-      <p>Browse restaurants, inspect menus, and manage restaurant information.</p>
+  <a class="skip-link" href="#step-signin">Skip to content</a>
+
+  <!-- Brand bar. The signed-in name, Account and Sign out appear after sign in. -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <span class="brand">Crew Eats</span>
+      <div id="session" class="topbar-end" hidden></div>
     </div>
   </header>
 
-  <main class="container">
-    <section class="panel">
-      <h2>Restaurants</h2>
-      <form id="filter-form" class="filters">
-        <input id="search" type="search" placeholder="Search by name">
-        <input id="cuisine" type="text" placeholder="Cuisine">
-        <select id="open-status">
-          <option value="">Any status</option>
-          <option value="true">Open</option>
-          <option value="false">Closed</option>
-        </select>
-        <button type="submit">Search</button>
-        <button type="button" id="clear-filters" class="secondary">Clear</button>
-      </form>
-      <p id="list-status" class="status"></p>
-      <div id="restaurant-list" class="restaurant-grid"></div>
+  <main class="page">
+    <!-- Account panel: profile and deactivation. Opened from the top bar. -->
+    <section id="account" class="panel account-panel" aria-labelledby="account-title" hidden></section>
+
+    <!-- Each step unlocks after the one before it. app.js fills in the content. -->
+    <section id="step-signin" class="step" aria-labelledby="signin-title">
+      <header class="step-head">
+        <span class="step-number" aria-hidden="true">1</span>
+        <h2 id="signin-title">Sign in</h2>
+      </header>
+      <div class="step-body"></div>
     </section>
 
-    <section id="details-panel" class="panel hidden">
-      <div class="section-heading">
-        <div>
-          <p class="eyebrow">Selected restaurant</p>
-          <h2 id="restaurant-name">Restaurant</h2>
-        </div>
-        <button type="button" id="close-details" class="secondary">Close</button>
-      </div>
-      <div id="restaurant-details"></div>
-      <h3>Menu</h3>
-      <div id="menu-list"></div>
+    <section id="step-restaurant" class="step customer-step" aria-labelledby="restaurant-title">
+      <header class="step-head">
+        <span class="step-number" aria-hidden="true">2</span>
+        <h2 id="restaurant-title">Choose a restaurant</h2>
+      </header>
+      <div class="step-body"></div>
     </section>
 
-    <section class="panel">
-      <div class="section-heading">
-        <div>
-          <p class="eyebrow">Management</p>
-          <h2>Create or update a restaurant</h2>
-        </div>
-      </div>
-
-      <form id="restaurant-form" class="management-form">
-        <input id="restaurant-id" type="hidden">
-
-        <label>
-          Restaurant name
-          <input id="restaurant-name-input" required minlength="1">
-        </label>
-
-        <label>
-          Cuisine
-          <input id="restaurant-cuisine" required minlength="1">
-        </label>
-
-        <label>
-          Rating
-          <input id="restaurant-rating" type="number" min="0" max="5" step="0.1" required>
-        </label>
-
-        <label>
-          Delivery time (minutes)
-          <input id="restaurant-time" type="number" min="0" required>
-        </label>
-
-        <label>
-          Delivery fee
-          <input id="restaurant-fee" type="number" min="0" step="0.01" required>
-        </label>
-
-        <label>
-          Address
-          <input id="restaurant-address" required minlength="1">
-        </label>
-
-        <label class="checkbox">
-          <input id="restaurant-open" type="checkbox">
-          Open
-        </label>
-
-        <div class="form-actions">
-          <button type="submit" id="save-restaurant">Create restaurant</button>
-          <button type="button" id="reset-form" class="secondary">Reset</button>
-        </div>
-      </form>
-      <p id="form-status" class="status"></p>
+    <section id="step-menu" class="step customer-step" aria-labelledby="menu-title">
+      <header class="step-head">
+        <span class="step-number" aria-hidden="true">3</span>
+        <h2 id="menu-title">Pick your dishes</h2>
+      </header>
+      <div class="step-body"></div>
     </section>
 
-    <!-- LOGIN -->
-    <section class="panel">
-      <h2>Login</h2>
-
-      <input id="login-email" type="email" placeholder="Email">
-
-      <input id="login-password" type="password" placeholder="Password">
-
-      <button id="login-btn">
-        Login
-      </button>
-
-      <p id="login-status" class="status"></p>
+    <section id="step-order" class="step customer-step" aria-labelledby="order-title">
+      <header class="step-head">
+        <span class="step-number" aria-hidden="true">4</span>
+        <h2 id="order-title">Your order</h2>
+      </header>
+      <div class="step-body"></div>
     </section>
 
-    <!-- REGISTER -->
-    <section class="panel">
-      <h2>Register</h2>
-
-      <input id="register-name" placeholder="Name">
-
-      <input id="register-email" type="email" placeholder="Email">
-
-      <input id="register-password" type="password" placeholder="Password">
-
-      <input id="register-phone" placeholder="Phone Number">
-
-      <input id="register-street" placeholder="Street">
-
-      <input id="register-city" placeholder="City">
-
-      <input id="register-province" placeholder="Province">
-
-      <input id="register-postal" placeholder="Postal Code">
-
-      <button id="register-btn">
-        Register
-      </button>
-
-      <p id="register-status" class="status"></p>
+    <section id="step-track" class="step customer-step" aria-labelledby="track-title">
+      <header class="step-head">
+        <span class="step-number" aria-hidden="true">5</span>
+        <h2 id="track-title">Order status</h2>
+      </header>
+      <div class="step-body"></div>
     </section>
 
-    <section class="panel">
-      <h2>Shopping Cart</h2>
-
-      <button id="load-cart-btn">
-        Load Cart
-      </button>
-
-      <button id="clear-cart-btn">
-        Clear Cart
-      </button>
-
-      <div id="cart-items"></div>
-
-      <p id="cart-total"></p>
+    <!-- Shown instead of the customer steps for staff accounts. -->
+    <section id="staff" class="step staff-step" aria-labelledby="staff-title" hidden>
+      <header class="step-head">
+        <h2 id="staff-title">Staff tools</h2>
+      </header>
+      <div class="step-body"></div>
     </section>
-
-    <section class="panel">
-      <h2>Checkout</h2>
-
-      <button id="checkout-btn">
-        Checkout
-      </button>
-
-      <p id="checkout-status"></p>
-    </section>
-
-    <section class="panel">
-      <h2>Orders</h2>
-
-      <button id="orders-btn">
-        Load Orders
-      </button>
-
-      <div id="orders-list"></div>
-    </section>
-
   </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <noscript>
+    <p class="noscript">Crew Eats needs JavaScript turned on.</p>
+  </noscript>
 
   <script src="/frontend/api.js"></script>
   <script src="/frontend/app.js"></script>

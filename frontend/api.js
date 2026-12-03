@@ -1,5 +1,5 @@
 // Shared HTTP client for the frontend.
-
+//
 // Every request goes through buildRequestInit so the default headers
 // (Content-Type for JSON bodies, Authorization when logged in) are MERGED with
 // any headers a caller passes, never replaced by them. Previously the old

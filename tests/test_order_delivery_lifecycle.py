@@ -648,3 +648,70 @@ def test_failed_delivery_rollback_returns_consistency_error(
 
     saved_order = service.order_repository.get_by_id(order["id"])
     assert saved_order["status"] == "ready_for_pickup"
+
+
+def test_delivery_manager_can_list_ready_for_pickup_orders(
+    lifecycle_client: TestClient,
+) -> None:
+    order = _place_order(lifecycle_client)
+    _advance_to_ready(lifecycle_client, order["id"])
+
+    manager = _login(lifecycle_client, "dispatch@example.com")
+    response = lifecycle_client.get(
+        "/orders/manage?status=ready_for_pickup",
+        headers=manager,
+    )
+
+    assert response.status_code == 200, response.text
+    assert any(item["id"] == order["id"] for item in response.json())
+    assert all(
+        item["status"] == "ready_for_pickup"
+        for item in response.json()
+    )
+
+
+def test_delivery_manager_order_list_filters_by_status(
+    lifecycle_client: TestClient,
+) -> None:
+    order = _place_order(lifecycle_client)
+
+    manager = _login(lifecycle_client, "dispatch@example.com")
+    response = lifecycle_client.get(
+        "/orders/manage?status=placed",
+        headers=manager,
+    )
+
+    assert response.status_code == 200, response.text
+    assert any(item["id"] == order["id"] for item in response.json())
+    assert all(item["status"] == "placed" for item in response.json())
+
+
+@pytest.mark.parametrize(
+    "email",
+    ["alice@example.com", "owner@example.com"],
+)
+def test_customer_and_restaurant_owner_cannot_list_manageable_orders(
+    lifecycle_client: TestClient,
+    email: str,
+) -> None:
+    headers = _login(lifecycle_client, email)
+
+    response = lifecycle_client.get(
+        "/orders/manage?status=ready_for_pickup",
+        headers=headers,
+    )
+
+    assert response.status_code == 403
+
+
+def test_admin_can_list_manageable_orders(
+    lifecycle_client: TestClient,
+) -> None:
+    headers = _login(lifecycle_client, "admin@example.com")
+
+    response = lifecycle_client.get(
+        "/orders/manage",
+        headers=headers,
+    )
+
+    assert response.status_code == 200, response.text

@@ -45,6 +45,26 @@ class OrderService:
             raise OrderNotFoundError(order_id)
         return Order(**data)
 
+    def get_manageable_orders(
+        self,
+        status: OrderStatus | None = None,
+    ) -> list[Order]:
+        """Return all orders for delivery management, optionally filtered."""
+        orders = self.order_repository.get_all()
+
+        if status is not None:
+            orders = [
+                order for order in orders
+                if order["status"] == status
+            ]
+
+        orders.sort(
+            key=lambda order: (order["created_at"], order["id"]),
+            reverse=True,
+        )
+
+        return [Order(**order) for order in orders]
+
     def cancel_order(self, order_id: str, customer_id: str) -> Order:
         """Allow a customer to cancel their own placed or accepted order."""
         data = self.order_repository.get_by_id(order_id)

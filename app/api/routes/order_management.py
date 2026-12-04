@@ -1,10 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.dependencies.auth import CurrentCustomer, require_roles
 from app.api.dependencies.services import get_order_service
-from app.schemas.order import Order, OrderStatusUpdate
+from app.schemas.order import Order, OrderStatus, OrderStatusUpdate
 from app.services.order_service import (
     InvalidOrderTransitionError,
     OrderNotFoundError,
@@ -28,6 +28,31 @@ CustomerOnly = Annotated[
     CurrentCustomer,
     Depends(require_roles("customer")),
 ]
+
+DeliveryManager = Annotated[
+    CurrentCustomer,
+    Depends(require_roles("delivery_manager", "admin")),
+]
+
+
+@router.get(
+    "/manage",
+    response_model=list[Order],
+    summary="List orders for delivery management",
+    description=(
+        "Allow delivery managers and administrators to view orders, "
+        "optionally filtered by status."
+    ),
+)
+def get_manageable_orders(
+    manager: DeliveryManager,
+    service: OrderServiceDependency,
+    order_status: Annotated[
+        OrderStatus | None,
+        Query(alias="status"),
+    ] = None,
+) -> list[Order]:
+    return service.get_manageable_orders(order_status)
 
 
 @router.post(

@@ -288,3 +288,96 @@ Milestone #3
 - Representative tests:
   `tests/test_management_authorization.py`,
   `tests/test_report_service.py`, and `tests/test_reports.py`.
+
+## Entry — M3 Frontend, Staff Screens, and Dockerized Release
+
+### Student
+
+- **Name:** Janhvi
+- **GitHub:** janhvibohra-oss
+
+### Contributions
+
+- Fixed the cart +/− quantity bug: the shared request helper replaced caller
+  headers instead of merging them, so PATCH requests lost `Content-Type` and
+  returned 422 silently. Added a shared API client (`frontend/api.js`) with
+  readable errors, regression tests (`node:test`), and a CI job for them.
+- Rebuilt the customer frontend as one page of ordered steps (sign in →
+  restaurant → dishes → order review → order status) with role-checked
+  sign-in for the four M3 role groups (the backend role always decides),
+  account editing, and account deactivation.
+- Added the admin reports screen and the restaurant-manager screen (open/close,
+  delivery fee/time, dish price and availability, add dish).
+- Added the delivery-manager screen (ready orders, create delivery, assign
+  driver, dispatch, complete), the restaurant owner's incoming-order queue
+  (accept → preparing → ready), and the customer's live tracker with
+  cancellation for eligible orders.
+- Added the separate frontend Docker image (nginx serving the frontend and
+  proxying API routes to the backend), a two-service `docker-compose.yml` with
+  fixed image names and all environment variables, and scripts to build the
+  release `.tar` files and verify them the way the TA will run them.
+- Found and fixed release defects: the redesign stylesheet missing from #72,
+  a font file corrupted by being saved as text, and `.dockerignore` rules that
+  let old release `.tar` files and caches into the backend image.
+- Reviewed PR #73 (order/delivery lifecycle) and requested the seeded drivers
+  and the delivery-manager order listing that the demo needed.
+
+### Files Modified or Added
+
+- `frontend/api.js`
+- `frontend/app.js`
+- `frontend/index.html`
+- `frontend/styles.css`
+- `frontend/fonts/bricolage-grotesque.woff2`, `frontend/fonts/OFL.txt`
+- `frontend/tests/api.test.js`
+- `.github/workflows/ci.yml`
+- `Dockerfile.frontend`
+- `nginx/default.conf`
+- `docker-compose.yml`
+- `scripts/build-docker-release.sh`
+- `scripts/verify-docker-release.sh`
+- `.gitignore`
+- `.dockerignore`
+
+### Testing Performed
+
+- Frontend unit tests: `node --test frontend/tests/*.test.js` (5 passing),
+  including a regression test for the header-merge bug.
+- Backend suite unchanged and passing after each PR (327 tests at the last
+  frontend PR) on Python 3.11 and 3.12 in CI.
+- Browser walkthroughs (headless Chrome, desktop and mobile widths) on copies of
+  the seed data for: customer ordering, wrong-role sign-in refusal,
+  address change (old order keeps its address), price change (old order keeps
+  its price), unavailable dish, cancellation, the full fulfilment flow
+  (owner → dispatcher → delivered → admin revenue), and account deactivation.
+- Docker release: built both images on macOS (Docker Desktop, linux/amd64),
+  then ran `scripts/verify-docker-release.sh`, which loads the two `.tar` files
+  into an empty folder with only `docker-compose.yml` and checks the page,
+  stylesheet, font, API and docs through the frontend, demo data, and login
+  for all four demo roles: ALL CHECKS PASSED (15/15).
+
+### AI Assistance
+
+- **Label:** AI-ASSISTED
+- **Tool:** Claude (Anthropic)
+- **Purpose:** Used AI to compare the M3 requirements with the repository and
+  plan the work split and Issues, write most of the frontend, Docker, and
+  script code, review a teammate's PR, debug failures, and draft Issue/PR text.
+- **Influence:** Most of the code in the files above was assisted by the AI from
+  my requirements and feedback (for example, the step-by-step layout and the
+  login options). I decided what to build, wrote the code into the repo,
+  ran the tests, built and verified the Docker images on my own machine, and
+  made the commits, PRs, and merge decisions. The AI could not build Docker
+  images in its environment; the image build and `.tar` verification evidence
+  comes from my machine.
+
+### Evidence
+
+- Pull requests: #66 (cart quantity fix), #72 (step-by-step frontend),
+  #78 (admin reports and restaurant manager screens),
+  #79 (frontend Docker image and compose), #80 (delivery manager screen,
+  order queue, tracker, font fix), #82 (`.dockerignore` release fix).
+- Issues: parent frontend Issue and its sub-issues (#64, #75, #76, #77, and the
+  `.dockerignore` bug Issue).
+- Representative checks: `frontend/tests/api.test.js`,
+  `scripts/verify-docker-release.sh`.

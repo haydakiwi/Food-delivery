@@ -154,7 +154,7 @@ async function request(path, options) {
     throw error;
   }
 }
- 
+
 // Session
 
 async function signIn(email, password, area) {
@@ -176,6 +176,9 @@ async function signIn(email, password, area) {
 
 function signOut(message = null) {
   localStorage.removeItem("token");
+  staffState.restaurants = [];
+  staffState.restaurantId = null;
+  staffState.menu = [];
   Object.assign(state, {
     me: null,
     restaurant: null,
@@ -762,9 +765,14 @@ function renderTrackStep() {
 // Staff accounts
 
 const STAFF_TOOLS = {
-  restaurant: ["Open or close your restaurant", "Change dish prices", "Mark dishes available or unavailable", "Add new dishes"],
   delivery: ["See orders by status", "Move an order to its next step", "Create a delivery and assign a driver", "Mark a delivery as delivered"],
-  admin: ["Revenue by restaurant", "Most-ordered dishes", "Orders by status"],
+};
+
+// Per-area data for staff screens.
+const staffState = {
+  restaurants: [], // restaurants this manager runs
+  restaurantId: null, // the one being managed
+  menu: [],
 };
 
 function renderStaff() {
@@ -779,10 +787,273 @@ function renderStaff() {
   if (!isStaff) return;
 
   $("#staff-title").textContent = AREAS[area].title;
+  if (area === "admin") return renderReports();
+  if (area === "restaurant") return renderManager();
+
   body("staff").innerHTML = `
     <p class="step-intro">Coming to this section:</p>
     <ul class="workspace-list">${STAFF_TOOLS[area].map((t) => `<li>${escapeHtml(t)}</li>`).join("")}</ul>
     <p class="muted">Until these tools are added here, use the API docs at <a href="/docs">/docs</a>.</p>`;
+}
+
+// ---------------------------------------------------------------------------
+// Staff: admin reports
+// ---------------------------------------------------------------------------
+
+async function renderReports() {
+  body("staff").innerHTML = `<p class="muted">Loading reports…</p>`;
+
+  let revenue;
+  let topItems;
+  let statusCounts;
+  try {
+    [revenue, topItems, statusCounts] = await Promise.all([
+      request("/reports/revenue-by-restaurant"),
+      request("/reports/top-items?limit=10"),
+      request("/reports/order-status-counts"),
+    ]);
+  } catch (error) {
+    body("staff").innerHTML = `<p class="message error">Reports couldn't load: ${escapeHtml(error.message)}</p>`;
+    return;
+  }
+
+  const totalRevenue = revenue.reduce((sum, row) => sum + row.revenue, 0);
+  const totalDelivered = revenue.reduce((sum, row) => sum + row.delivered_order_count, 0);
+  const totalOrders = statusCounts.reduce((sum, row) => sum + row.count, 0);
+  const maxCount = Math.max(1, ...statusCounts.map((row) => row.count));
+
+  const revenueTable = revenue.length
+    ? `<table class="data-table">
+         <thead><tr><th scope="col">Restaurant</th><th scope="col" class="num">Delivered orders</th><th scope="col" class="num">Revenue</th></tr></thead>
+         <tbody>
+           ${revenue
+             .map(
+               (row) => `<tr><td>${escapeHtml(row.restaurant_name)}</td>
+                 <td class="num">${row.delivered_order_count}</td><td class="num">${money(row.revenue)}</td></tr>`,
+             )
+             .join("")}
+         </tbody>
+         <tfoot><tr><th scope="row">All restaurants</th><td class="num">${totalDelivered}</td><td class="num">${money(totalRevenue)}</td></tr></tfoot>
+       </table>`
+    : `<p class="empty-note">No delivered orders yet, so there's no revenue to show.</p>`;
+
+  const topList = topItems.length
+    ? `<ol class="rank-list">
+         ${topItems
+           .map((row) => `<li><span>${escapeHtml(row.name)}</span><strong>${row.quantity} ordered</strong></li>`)
+           .join("")}
+       </ol>`
+    : `<p class="empty-note">No orders yet.</p>`;
+
+  const statusBars = `
+    <ul class="bar-list">
+      ${statusCounts
+        .map(
+          (row) => `<li>
+            <span class="bar-label">${escapeHtml(statusLabel(row.status))}</span>
+            <span class="bar" aria-hidden="true"><span style="width:${(row.count / maxCount) * 100}%"></span></span>
+            <strong>${row.count}</strong>
+          </li>`,
+        )
+        .join("")}
+    </ul>`;
+
+  body("staff").innerHTML = `
+    <div class="staff-toolbar">
+      <p class="step-intro">${totalOrders} ${totalOrders === 1 ? "order" : "orders"} so far</p>
+      <button type="button" class="btn btn-quiet" data-action="refresh-reports">Refresh</button>
+    </div>
+    <div class="staff-grid">
+      <section class="staff-card wide" aria-labelledby="rev-title">
+        <h3 id="rev-title">Revenue by restaurant</h3>
+        ${revenueTable}
+        <p class="muted small">Counts delivered orders only, using the food subtotal (delivery fees excluded).
+          Cancelled orders never count.</p>
+      </section>
+      <section class="staff-card" aria-labelledby="top-title">
+        <h3 id="top-title">Most-ordered dishes</h3>
+        ${topList}
+        <p class="muted small">Cancelled orders excluded. Dishes with the same count are listed by name.</p>
+      </section>
+      <section class="staff-card" aria-labelledby="status-title">
+        <h3 id="status-title">Orders by status</h3>
+        ${statusBars}
+      </section>
+    </div>`;
+}
+
+// Staff: restaurant manager
+
+async function renderManager({ keepMessage = null } = {}) {
+  body("staff").innerHTML = `<p class="muted">Loading your restaurant…</p>`;
+  try {
+    const all = await request("/restaurants");
+    staffState.restaurants = all.filter((r) => r.owner_id === state.me.id);
+    if (!staffState.restaurants.some((r) => r.id === staffState.restaurantId)) {
+      staffState.restaurantId = staffState.restaurants[0]?.id || null;
+    }
+    if (staffState.restaurantId) {
+      const menu = await request(`/restaurants/${encodeURIComponent(staffState.restaurantId)}/menu`);
+      staffState.menu = menu.items;
+    }
+  } catch (error) {
+    body("staff").innerHTML = `<p class="message error">Your restaurant couldn't load: ${escapeHtml(error.message)}</p>`;
+    return;
+  }
+
+  if (!staffState.restaurantId) {
+    body("staff").innerHTML = `
+      <p class="empty-note">No restaurant is linked to ${escapeHtml(state.me.email)} yet.
+        An admin links a restaurant to its manager.</p>`;
+    return;
+  }
+
+  const r = staffState.restaurants.find((x) => x.id === staffState.restaurantId);
+  const picker =
+    staffState.restaurants.length > 1
+      ? `<label class="field">Restaurant
+           <select id="manage-restaurant">
+             ${staffState.restaurants
+               .map((x) => `<option value="${escapeHtml(x.id)}"${x.id === r.id ? " selected" : ""}>${escapeHtml(x.name)}</option>`)
+               .join("")}
+           </select></label>`
+      : "";
+
+  const rows = staffState.menu
+    .map(
+      (item) => `
+      <tr data-item="${escapeHtml(item.id)}">
+        <th scope="row"><span class="dish">${escapeHtml(item.name)}</span><span class="muted small">${escapeHtml(item.category)}</span></th>
+        <td><label class="sr-only" for="price-${escapeHtml(item.id)}">Price of ${escapeHtml(item.name)}</label>
+          <span class="price-input">$<input id="price-${escapeHtml(item.id)}" type="number" min="0.01" step="0.01"
+            value="${Number(item.price).toFixed(2)}"></span></td>
+        <td><label class="toggle"><input type="checkbox" id="avail-${escapeHtml(item.id)}"${item.is_available ? " checked" : ""}>
+          Available</label></td>
+        <td><button type="button" class="btn btn-quiet" data-action="save-dish" data-item="${escapeHtml(item.id)}">Save</button></td>
+      </tr>`,
+    )
+    .join("");
+
+  body("staff").innerHTML = `
+    ${picker}
+    ${keepMessage ? `<p class="message ok" role="status">${escapeHtml(keepMessage)}</p>` : ""}
+    <div class="staff-grid">
+      <section class="staff-card wide" aria-labelledby="rest-title">
+        <div class="staff-card-head">
+          <h3 id="rest-title">${escapeHtml(r.name)}</h3>
+          <span class="pill ${r.is_open ? "open" : "closed"}">${r.is_open ? "Open" : "Closed"}</span>
+        </div>
+        <form id="restaurant-form" class="form-grid three">
+          <label class="field">Delivery fee ($)
+            <input id="rest-fee" type="number" min="0" step="0.01" value="${Number(r.delivery_fee).toFixed(2)}" required></label>
+          <label class="field">Delivery time (minutes)
+            <input id="rest-time" type="number" min="1" step="1" value="${r.delivery_time_minutes}" required></label>
+          <div class="form-actions align-end">
+            <button class="btn" type="submit">Save details</button>
+            <button type="button" class="btn ${r.is_open ? "btn-danger" : ""}" data-action="toggle-open">
+              ${r.is_open ? "Close restaurant" : "Open restaurant"}</button>
+          </div>
+        </form>
+        <p id="rest-message" class="message error" role="alert"></p>
+      </section>
+
+      <section class="staff-card wide" aria-labelledby="menu-manage-title">
+        <h3 id="menu-manage-title">Menu</h3>
+        <p class="muted small">Price and availability changes apply to new checkouts. Orders already placed keep
+          the prices they were placed at.</p>
+        ${
+          staffState.menu.length
+            ? `<div class="table-scroll"><table class="data-table menu-table">
+                 <thead><tr><th scope="col">Dish</th><th scope="col">Price</th><th scope="col">Availability</th><th scope="col"><span class="sr-only">Save</span></th></tr></thead>
+                 <tbody>${rows}</tbody></table></div>`
+            : `<p class="empty-note">No dishes yet. Add your first one below.</p>`
+        }
+        <p id="menu-message" class="message error" role="alert"></p>
+      </section>
+
+      <section class="staff-card wide" aria-labelledby="add-dish-title">
+        <h3 id="add-dish-title">Add a dish</h3>
+        <form id="dish-form" class="form-grid two">
+          <label class="field">Name <input id="dish-name" required></label>
+          <label class="field">Category <input id="dish-category" placeholder="e.g. Sides" required></label>
+          <label class="field">Price ($) <input id="dish-price" type="number" min="0.01" step="0.01" required></label>
+          <label class="toggle align-end"><input id="dish-available" type="checkbox" checked> Available now</label>
+          <label class="field span-2">Description <input id="dish-description"></label>
+          <p id="dish-message" class="message error span-2" role="alert"></p>
+          <div class="span-2"><button class="btn" type="submit">Add dish</button></div>
+        </form>
+      </section>
+    </div>`;
+}
+
+function managedRestaurant() {
+  return staffState.restaurants.find((r) => r.id === staffState.restaurantId);
+}
+
+async function patchRestaurant(changes, okText) {
+  const message = $("#rest-message");
+  try {
+    await request(`/restaurants/${encodeURIComponent(staffState.restaurantId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(changes),
+    });
+    await renderManager({ keepMessage: okText });
+  } catch (error) {
+    if (message) message.textContent = `That change wasn't saved: ${error.message}`;
+  }
+}
+
+async function saveDish(itemId) {
+  const message = $("#menu-message");
+  const item = staffState.menu.find((i) => i.id === itemId);
+  const price = Number($(`#price-${CSS.escape(itemId)}`).value);
+  const available = $(`#avail-${CSS.escape(itemId)}`).checked;
+  if (!(price > 0)) {
+    message.textContent = `Enter a price above $0 for ${item.name}.`;
+    return;
+  }
+  const changes = {};
+  if (Math.abs(price - item.price) > 0.0001) changes.price = Math.round(price * 100) / 100;
+  if (available !== item.is_available) changes.is_available = available;
+  if (!Object.keys(changes).length) {
+    toast(`${item.name} has no changes to save.`);
+    return;
+  }
+  try {
+    await request(
+      `/restaurants/${encodeURIComponent(staffState.restaurantId)}/menu/items/${encodeURIComponent(itemId)}`,
+      { method: "PATCH", body: JSON.stringify(changes) },
+    );
+    await renderManager({ keepMessage: `Saved ${item.name}.` });
+  } catch (error) {
+    message.textContent = `${item.name} wasn't saved: ${error.message}`;
+  }
+}
+
+async function createMenuItem() {
+  const message = $("#dish-message");
+  const name = $("#dish-name").value.trim();
+  const category = $("#dish-category").value.trim();
+  const price = Number($("#dish-price").value);
+  if (!name || !category || !(price > 0)) {
+    message.textContent = "Enter a name, a category and a price above $0.";
+    return;
+  }
+  try {
+    await request(`/restaurants/${encodeURIComponent(staffState.restaurantId)}/menu/items`, {
+      method: "POST",
+      body: JSON.stringify({
+        name,
+        category,
+        price: Math.round(price * 100) / 100,
+        description: $("#dish-description").value.trim(),
+        is_available: $("#dish-available").checked,
+      }),
+    });
+    await renderManager({ keepMessage: `Added ${name} to the menu.` });
+  } catch (error) {
+    message.textContent = `${name} wasn't added: ${error.message}`;
+  }
 }
 
 // Render everything
@@ -847,9 +1118,19 @@ document.addEventListener("click", async (event) => {
     renderOrderStep();
   }
   if (action === "place-order") placeOrder(target);
+  if (action === "refresh-reports") renderReports();
+  if (action === "save-dish") saveDish(target.dataset.item);
+  if (action === "toggle-open") {
+    const r = managedRestaurant();
+    patchRestaurant({ is_open: !r.is_open }, r.is_open ? `${r.name} is now closed.` : `${r.name} is now open.`);
+  }
 });
 
 document.addEventListener("change", (event) => {
+  if (event.target.id === "manage-restaurant") {
+    staffState.restaurantId = event.target.value;
+    renderManager();
+  }
   if (event.target.name === "area") {
     state.signInArea = event.target.value;
     state.authMessage = null;
@@ -933,6 +1214,19 @@ document.addEventListener("submit", async (event) => {
   }
 
   if (form.id === "address-form") saveAddress();
+  if (form.id === "dish-form") createMenuItem();
+  if (form.id === "restaurant-form") {
+    const fee = Number($("#rest-fee").value);
+    const minutes = Number($("#rest-time").value);
+    if (!(fee >= 0) || !(minutes >= 1) || !Number.isInteger(minutes)) {
+      $("#rest-message").textContent = "Enter a delivery fee of $0 or more and a whole number of minutes.";
+    } else {
+      patchRestaurant(
+        { delivery_fee: Math.round(fee * 100) / 100, delivery_time_minutes: minutes },
+        "Restaurant details saved.",
+      );
+    }
+  }
   if (form.id === "profile-form") saveProfile();
 });
 
@@ -972,7 +1266,9 @@ async function deactivateAccount() {
   }
 }
 
+// ---------------------------------------------------------------------------
 // Start
+// ---------------------------------------------------------------------------
 
 (async function start() {
   if (localStorage.getItem("token")) {

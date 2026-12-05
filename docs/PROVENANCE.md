@@ -359,3 +359,99 @@ Milestone #3
 - **Related issue:** #74
 - **Representative tests:** `tests/test_order_delivery_lifecycle.py` and `tests/test_management_authorization.py`
 - **Merge status:** Merged into `main`.
+
+## Entry — M3 Docker Deployment, Release Integration, and Documentation
+
+### Student
+
+- **Name:** Hayden Lin
+- **GitHub:** haydakiwi
+
+### Contributions
+
+- Worked on Docker deployment and release integration for the Food Delivery application.
+- Added and maintained Docker-related configuration, including `.dockerignore`.
+- Helped establish the Docker Compose deployment workflow for the backend and frontend services.
+- Supported integration of the frontend deployment with the nginx reverse proxy.
+- Created and maintained Docker release build and verification scripts.
+- Packaged backend and frontend Docker images into release `.tar` artifacts.
+- Updated the README with Docker deployment, release build, image loading, startup, and verification instructions.
+- Prepared M3 provenance documentation and final integration Scrum notes.
+- Assisted with final release coordination and Canvas submission preparation.
+
+### Files Modified or Added
+
+- `.dockerignore`
+- `docker-compose.yml`
+- `README.md`
+- `scripts/build-docker-release.sh`
+- `scripts/verify-docker-release.sh`
+- `docs/PROVENANCE.md`
+- Related Docker and release configuration files
+
+### Testing Performed
+
+- Built the backend and frontend Docker images.
+- Verified the release build generated the backend and frontend `.tar` artifacts.
+- Ran the Docker release verification script.
+- Checked the Docker Compose deployment configuration.
+- Reviewed the documented frontend, backend API, API documentation, and health-check endpoints.
+- Reviewed release packaging and deployment instructions for consistency.
+
+### AI Assistance
+
+- **Label:** AI-ASSISTED
+- **Tool:** ChatGPT
+- **Purpose:** Used AI to understand Docker deployment requirements, troubleshoot Docker configuration and build issues, review release scripts, prepare documentation, and assist with Git/GitHub workflow.
+- **Influence:** AI guidance assisted with Docker configuration, `.dockerignore` rules, Docker Compose integration, release build and verification workflows, and documentation improvements. I reviewed the changes, tested the build and verification process, and made the final implementation decisions.
+
+### Evidence
+
+- **Repository:** https://github.com/haydakiwi/Food-delivery
+- **Related work:** M3 Docker deployment, release packaging, and documentation commits.
+- **Release artifacts:** `dist/backend-m3.tar` and `dist/frontend-m3.tar`.
+- **Validation:** `scripts/build-docker-release.sh` and `scripts/verify-docker-release.sh`.
+
+## Entry — M3 Frontend Docker and Deployment Integration
+
+### Student
+
+- **Name:** Janhvi
+
+### Contributions
+
+- Worked on Docker integration for the frontend application.
+- Prepared the frontend Docker configuration for containerized deployment.
+- Integrated the frontend container with the nginx reverse proxy.
+- Supported the two-service Docker Compose deployment workflow.
+- Helped ensure the frontend could communicate with the backend through the deployment configuration.
+- Contributed to frontend deployment integration and release preparation.
+
+### Files Modified or Added
+
+- Frontend Dockerfile
+- Frontend nginx configuration
+- `docker-compose.yml`
+- Related frontend deployment configuration files
+
+### Testing Performed
+
+- Built the frontend Docker image.
+- Verified frontend container configuration.
+- Checked nginx reverse proxy integration.
+- Verified the frontend deployment through the Docker Compose workflow.
+- Checked frontend availability and communication with the backend API.
+
+### AI Assistance
+
+- **Label:** AI-ASSISTED
+- **Tool:** ChatGPT (confirm with Janhvi)
+- **Purpose:** Used AI assistance for understanding frontend containerization, reviewing Docker configuration, troubleshooting deployment issues, and supporting integration with the backend.
+- **Influence:** AI guidance assisted with frontend Docker configuration, nginx integration, and deployment troubleshooting. The implementation was reviewed and tested, with final implementation decisions made by the contributor.
+
+### Evidence
+
+- **Repository:** https://github.com/haydakiwi/Food-delivery
+- **Related work:** M3 frontend Docker and deployment integration.
+- **Pull request:** Confirm the relevant PR number with Janhvi.
+- **Validation:** Frontend Docker build and Docker Compose deployment checks.

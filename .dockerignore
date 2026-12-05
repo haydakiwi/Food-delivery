@@ -21,5 +21,5 @@ venv/
 !.env.example
 
 # Release output: never bake old images into new ones
-dist/
+**/dist/
 **/*.tar

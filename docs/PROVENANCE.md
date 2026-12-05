@@ -286,101 +286,76 @@ Milestone #3
   `tests/test_management_authorization.py`,
   `tests/test_report_service.py`, and `tests/test_reports.py`.
 
-## Entry — M3 Frontend Workflow, User Experience, and Frontend Dockerization
+## Entry — M3 Order Lifecycle, Delivery, and Driver Management
 
 ### Student
 
-**Name:** Janhvi Bohra
-
-**GitHub:** janhvibohra-oss
-
-### Contributions
-
-- Redesigned the frontend into a guided step-by-step ordering workflow.
-- Added role-specific user experiences for customers, restaurant owners, delivery managers, and administrators.
-- Added account management, logout functionality, address updates, and account deactivation support.
-- Improved cart usability, quantity management, order review, and order-status tracking.
-- Added frontend regression testing and frontend CI automation.
-- Implemented nginx-based frontend Docker deployment.
-- Added frontend Docker image generation and Docker Compose integration.
-- Added release packaging and deployment verification scripts.
-
-### Evidence
-
-- PR #72: Rebuild frontend as step-by-step order flow.
-- PR #79: Add frontend Docker image and two-service docker-compose.
-- PR #82: Docker release packaging improvements.
-
-### AI Assistance
-
-**Label:** AI-ASSISTED
-
-**Tool:** ChatGPT/Codex
-
-**Purpose:** Used AI assistance to plan frontend workflow design, usability improvements, testing approaches, Docker deployment, and release automation.
-
-**Influence:** AI provided guidance for frontend workflow organization, testing strategies, deployment configuration, and release verification. Final implementation decisions remained the responsibility of the student.
-
-## Entry — M3 Deployment, Dockerization, and Release Packaging
-
-### Student
-
-**Name:** Hayden Lin
-
-**GitHub:** haydakiwi
+- **Name:** Jay Patel
+- **GitHub:** JPatel033
 
 ### Contributions
 
-- Implemented backend Docker deployment support.
-- Added Docker deployment configuration and release documentation.
-- Added and maintained .dockerignore configuration.
-- Maintained deployment and release artifacts.
-- Participated in deployment verification and release preparation.
-- Updated milestone documentation and release-related materials.
+- Implemented the backend order lifecycle, including restaurant order status transitions from `placed` to `accepted`, `preparing`, and `ready_for_pickup`.
+- Implemented customer order cancellation, allowing customers to cancel only their own orders while they are in the `placed` or `accepted` states.
+- Enforced order ownership and role-based authorization for customer, restaurant-owner, delivery-manager, and administrator operations.
+- Implemented delivery management, including delivery creation, driver assignment, dispatch, and completion.
+- Added validation to prevent deliveries from being created before an order reaches `ready_for_pickup` and to prevent duplicate deliveries for the same order.
+- Implemented driver management, including creating, listing, and updating drivers.
+- Enforced driver assignment rules: only active drivers can be assigned, and a driver cannot be assigned to multiple active deliveries.
+- Prevented drivers with active deliveries from being deactivated.
+- Synchronized order and delivery statuses during dispatch and completion so that both records reflect the same lifecycle state.
+- Added compensating rollback handling for failures when updating the separate order and delivery JSON files.
+- Added a delivery-manager endpoint to list manageable orders, including optional filtering by status.
+- Added active demo driver records to support the delivery workflow.
+- Integrated the new repositories, services, and API routes into the application using dependency injection.
 
-### Evidence
+### Files Modified or Added
 
-- PR #65: M3 Docker deployment and release preparation.
-- Deployment documentation updates.
-- Docker deployment review and validation.
+- `app/api/dependencies/services.py`
+- `app/api/routes/deliveries.py`
+- `app/api/routes/drivers.py`
+- `app/api/routes/order_management.py`
+- `app/api/routes/restaurants.py`
+- `app/core/config.py`
+- `app/main.py`
+- `app/repositories/delivery_repository.py`
+- `app/repositories/driver_repository.py`
+- `app/repositories/order_repository.py`
+- `app/schemas/delivery.py`
+- `app/schemas/driver.py`
+- `app/schemas/order.py`
+- `app/services/delivery_service.py`
+- `app/services/order_service.py`
+- `data/deliveries.json`
+- `data/drivers.json`
+- `tests/conftest.py`
+- `tests/test_management_authorization.py`
+- `tests/test_order_delivery_lifecycle.py`
+
+### Testing Performed
+
+- Tested the complete order-to-delivery workflow, from customer checkout through restaurant preparation, driver assignment, dispatch, and delivery completion.
+- Verified that customers can cancel their own orders only while the order is `placed` or `accepted`.
+- Verified that customers cannot cancel another customer's order or cancel an order after preparation has started.
+- Tested valid and invalid order status transitions.
+- Verified that customers and restaurant owners cannot access delivery and driver management endpoints.
+- Verified that delivery managers can manage drivers and deliveries.
+- Tested rejection of deliveries created before an order is ready and duplicate deliveries for the same order.
+- Verified that inactive drivers cannot be assigned and that one driver cannot be assigned to multiple active deliveries.
+- Tested synchronization between order and delivery records during dispatch and completion.
+- Tested persistence and compensating rollback behavior when JSON file updates fail.
 
 ### AI Assistance
 
-**Label:** AI-ASSISTED
-
-**Tool:** Microsoft Copilot / ChatGPT
-
-**Purpose:** Used AI assistance to review deployment requirements, containerization approaches, deployment documentation, troubleshooting, and release procedures.
-
-**Influence:** AI provided guidance regarding Docker deployment workflows, configuration review, documentation updates, and release preparation. Final implementation and deployment decisions were made by the student.
-
-## Entry — M3 Integration, Review, and Release Validation
-
-### Student
-
-**Name:** Jay Patel
-
-**GitHub:** JPatel033
-
-### Contributions
-
-- Reviewed deployment, Docker, frontend, and integration pull requests.
-- Identified deployment and release-readiness issues.
-- Reviewed Docker configuration, documentation, CI configuration, and release workflows.
-- Assisted with integration testing and release validation.
-- Provided technical feedback throughout Milestone 3.
+- **Label:** AI-ASSISTED
+- **Tool:** ChatGPT
+- **Purpose:** Used AI assistance to understand the M3 requirements, plan the order and delivery lifecycle, implement and review backend functionality, design automated tests, troubleshoot issues, and assist with Git and pull-request workflows.
+- **Influence:** AI guidance assisted with service and repository design, lifecycle validation, authorization boundaries, order/delivery consistency, compensating rollback logic, and test coverage. I reviewed and tested the implementation and retain responsibility for the final code and design decisions.
 
 ### Evidence
 
-- PR reviews for Docker deployment, frontend redesign, release packaging, and integration work.
-- Verification of deployment, testing, and release procedures.
-
-### AI Assistance
-
-**Label:** AI-ASSISTED
-
-**Tool:** ChatGPT/Codex
-
-**Purpose:** Used AI assistance for implementation review, testing strategies, deployment validation, release preparation, and technical analysis.
-
-**Influence:** AI assisted with technical review and deployment analysis. Final review decisions and recommendations were made by the student.
+- **Working branch:** `feature/m3-order-delivery-lifecycle`
+- **Pull request:** [PR #73 — M3: Implement Order and Delivery Lifecycle Management](https://github.com/haydakiwi/Food-delivery/pull/73)
+- **Related issue:** #74
+- **Representative tests:** `tests/test_order_delivery_lifecycle.py` and `tests/test_management_authorization.py`
+- **Merge status:** Merged into `main`.

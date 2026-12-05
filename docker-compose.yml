@@ -1,8 +1,54 @@
+# Starts the whole application: backend (FastAPI) and frontend (nginx).
+#
+# From the submitted .tar files (no source code needed):
+#   docker load -i backend-m3.tar
+#   docker load -i frontend-m3.tar
+#   docker compose up
+# Then open http://localhost:8080
+#
+# From source (team members): docker compose up --build
+
 services:
   backend:
+    image: food-delivery-backend:m3
     platform: linux/amd64
     build:
       context: .
       dockerfile: Dockerfile
+    environment:
+      # Demo-only secret for signing login tokens. Change it for any real deployment.
+      AUTH_SECRET: "commit-crew-m3-demo-secret"
+      AUTH_TOKEN_TTL_SECONDS: "3600"
+      PASSWORD_HASH_ITERATIONS: "100000"
+      # Demo data baked into the image (copied from data/ at build time).
+      DATA_PATH: "data/restaurants.json"
+      MENU_ITEMS_PATH: "data/menu_items.json"
+      CUSTOMERS_PATH: "data/customers.json"
+      CARTS_PATH: "data/carts.json"
+      ORDERS_PATH: "data/orders.json"
+      DRIVERS_PATH: "data/drivers.json"
+      DELIVERIES_PATH: "data/deliveries.json"
     ports:
       - "8000:8000"
+    healthcheck:
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  frontend:
+    image: food-delivery-frontend:m3
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy

@@ -1,0 +1,23 @@
+[
+  {
+    "id": "drv_001",
+    "name": "Sam Lee",
+    "phone": "2505550101",
+    "is_active": true,
+    "created_at": "2026-12-03T00:00:00+00:00"
+  },
+  {
+    "id": "drv_002",
+    "name": "Priya Shah",
+    "phone": "2505550102",
+    "is_active": true,
+    "created_at": "2026-12-03T00:00:00+00:00"
+  },
+  {
+    "id": "drv_003",
+    "name": "Alex Chen",
+    "phone": "2505550103",
+    "is_active": true,
+    "created_at": "2026-12-03T00:00:00+00:00"
+  }
+]

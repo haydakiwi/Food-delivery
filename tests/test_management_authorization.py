@@ -145,3 +145,59 @@ def test_public_restaurant_reads_remain_public(client: TestClient) -> None:
     assert client.get("/restaurants/1").status_code == 200
     assert client.get("/restaurants/1/menu").status_code == 200
     assert client.get("/restaurants/1/menu/items/item_001").status_code == 200
+
+
+def test_owner_can_view_own_restaurant_orders(client: TestClient) -> None:
+    response = client.get(
+        "/restaurants/1/orders",
+        headers=_headers(client, "owner@example.com"),
+    )
+
+    assert response.status_code == 200
+    assert isinstance(response.json(), list)
+
+    # Every returned order must belong to the requested restaurant.
+    assert all(
+        order["restaurant_id"] == "1"
+        for order in response.json()
+    )
+
+
+def test_owner_cannot_view_another_restaurants_orders(
+    client: TestClient,
+) -> None:
+    response = client.get(
+        "/restaurants/2/orders",
+        headers=_headers(client, "owner@example.com"),
+    )
+
+    assert response.status_code == 403
+
+
+def test_admin_can_view_another_restaurants_orders(
+    client: TestClient,
+) -> None:
+    response = client.get(
+        "/restaurants/2/orders",
+        headers=_headers(client, "admin@example.com"),
+    )
+
+    assert response.status_code == 200
+    assert isinstance(response.json(), list)
+
+
+def test_restaurant_orders_endpoint_requires_authentication(
+    client: TestClient,
+) -> None:
+    response = client.get("/restaurants/1/orders")
+
+    assert response.status_code == 401
+
+
+def test_customer_cannot_view_restaurant_orders(client: TestClient) -> None:
+    response = client.get(
+        "/restaurants/1/orders",
+        headers=_headers(client, "alice@example.com"),
+    )
+
+    assert response.status_code == 403

@@ -6,3 +6,7 @@ __pycache__/
 .DS_Store
 .vscode/
 .idea/
+
+# Docker release files (too large for git; upload them separately)
+dist/
+*.tar

@@ -1,16 +1,25 @@
-
+# Version control and CI
 .git
 .github
-.pytest_cache
-__pycache__
-*.pyc
-*.pyo
+
+# Python caches and virtual environments (anywhere in the repo)
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/.pytest_cache
 .venv/
 venv/
+
+# Editors and OS files
 .vscode
 .idea
+**/.DS_Store
+
+# Secrets
 .env
 .env.*
 !.env.example
-*.tar
-.DS_Store
+
+# Release output: never bake old images into new ones
+dist/
+**/*.tar

@@ -200,6 +200,7 @@ function signOut(message = null) {
 async function loadCustomerData() {
   const [cart, orders] = await Promise.all([request("/carts"), request("/orders")]);
   state.orders = orders || [];
+  if (state.orders[0]) await loadCustomerDelivery(state.orders[0]);
   await setCart(cart);
   if (!state.restaurant && state.cartRestaurant) {
     await chooseRestaurant(state.cartRestaurant.id, { scroll: false });
@@ -701,14 +702,61 @@ function tracker(status) {
     </ol>`;
 }
 
-// Driver details come from the delivery record once delivery endpoints exist.
+// Customers can cancel while the restaurant hasn't started cooking.
+const CANCELLABLE = new Set(["placed", "accepted"]);
+
+// Driver details for the customer. Uses GET /orders/{id}/delivery when the
+// backend offers it; until then the status alone says where the order is.
+const trackState = { deliveryByOrder: new Map(), deliveryEndpoint: true };
+
+async function loadCustomerDelivery(order) {
+  if (!trackState.deliveryEndpoint) return;
+  if (!["ready_for_pickup", "out_for_delivery", "delivered"].includes(order.status)) return;
+  try {
+    const delivery = await api(`/orders/${encodeURIComponent(order.id)}/delivery`);
+    trackState.deliveryByOrder.set(order.id, delivery);
+  } catch (error) {
+    // "Not Found" with no detail means the route doesn't exist yet.
+    if (error.status === 404 && error.message === "Not Found") trackState.deliveryEndpoint = false;
+    if (error.status === 405) trackState.deliveryEndpoint = false;
+  }
+}
+
 function driverBlock(order) {
-  const driver = order.delivery && order.delivery.driver;
-  if (driver) {
+  const delivery = trackState.deliveryByOrder.get(order.id);
+  const driver = delivery && delivery.driver;
+  if (driver && driver.name) {
     return `<p><strong>${escapeHtml(driver.name)}</strong>${driver.phone ? `, ${escapeHtml(driver.phone)}` : ""}</p>`;
   }
   if (order.status === "cancelled") return `<p class="muted">No driver. This order was cancelled.</p>`;
+  if (order.status === "delivered") return `<p>Delivered. Enjoy your meal.</p>`;
+  if (order.status === "out_for_delivery") return `<p>Your driver is on the way.</p>`;
+  if (order.status === "ready_for_pickup") return `<p class="muted">Your order is ready. A driver is being assigned.</p>`;
   return `<p class="muted">Not assigned yet. A driver is assigned when the restaurant has your order ready.</p>`;
+}
+
+async function refreshOrders() {
+  try {
+    state.orders = (await request("/orders")) || [];
+    if (state.orders[0]) await loadCustomerDelivery(state.orders[0]);
+    renderTrackStep();
+  } catch (error) {
+    toast(`Orders couldn't refresh: ${error.message}`, "error");
+  }
+}
+
+async function cancelOrder(orderId, button) {
+  if (!window.confirm("Cancel this order? The restaurant won't prepare it.")) return;
+  button.disabled = true;
+  try {
+    await request(`/orders/${encodeURIComponent(orderId)}/cancel`, { method: "POST" });
+    toast("Order cancelled.");
+    await refreshOrders();
+  } catch (error) {
+    button.disabled = false;
+    const message = $("#track-message");
+    if (message) message.textContent = `The order wasn't cancelled: ${error.message}`;
+  }
 }
 
 function renderTrackStep() {
@@ -723,7 +771,10 @@ function renderTrackStep() {
         <h3>${escapeHtml(latest.restaurant_name)}</h3>
         <span class="pill status">${escapeHtml(statusLabel(latest.status))}</span>
       </div>
-      <p class="order-meta">Order ${escapeHtml(latest.id)}, placed ${escapeHtml(formatDate(latest.created_at))}</p>
+      <div class="track-bar">
+        <p class="order-meta">Order ${escapeHtml(latest.id)}, placed ${escapeHtml(formatDate(latest.created_at))}</p>
+        <button type="button" class="link-button" data-action="refresh-orders">Refresh status</button>
+      </div>
       ${tracker(latest.status)}
       <div class="info-grid">
         <div><h4>Deliver to</h4><p>${escapeHtml(addressLine(latest.delivery_address))}</p></div>
@@ -740,6 +791,14 @@ function renderTrackStep() {
           .join("")}
       </ul>
       ${totalsBlock(latest)}
+      <p id="track-message" class="message error" role="alert"></p>
+      ${
+        CANCELLABLE.has(latest.status)
+          ? `<div><button type="button" class="btn btn-quiet" data-action="cancel-order"
+               data-order="${escapeHtml(latest.id)}">Cancel order</button>
+             <span class="muted small">You can cancel until the restaurant starts preparing it.</span></div>`
+          : ""
+      }
     </article>
     ${
       past.length
@@ -764,12 +823,12 @@ function renderTrackStep() {
 
 // Staff accounts
 
-const STAFF_TOOLS = {
-  delivery: ["See orders by status", "Move an order to its next step", "Create a delivery and assign a driver", "Mark a delivery as delivered"],
-};
+// Delivery manager data, loaded fresh on every render.
+const dispatchState = { orders: [], deliveries: [], drivers: [] };
 
 // Per-area data for staff screens.
 const staffState = {
+  orders: [], // this restaurant's orders
   restaurants: [], // restaurants this manager runs
   restaurantId: null, // the one being managed
   menu: [],
@@ -789,11 +848,157 @@ function renderStaff() {
   $("#staff-title").textContent = AREAS[area].title;
   if (area === "admin") return renderReports();
   if (area === "restaurant") return renderManager();
+  if (area === "delivery") return renderDispatch();
+}
+
+// ---------------------------------------------------------------------------
+// Staff: delivery manager
+// ---------------------------------------------------------------------------
+
+const DELIVERY_LABELS = {
+  pending_assignment: "Needs a driver",
+  assigned: "Driver assigned",
+  out_for_delivery: "Out for delivery",
+  delivered: "Delivered",
+};
+
+function orderSummary(order) {
+  if (!order) return `<span class="muted">Order details unavailable</span>`;
+  const count = order.items.reduce((sum, item) => sum + item.quantity, 0);
+  return `
+    <span class="dish">${escapeHtml(order.restaurant_name)}</span>
+    <span class="muted small">Order ${escapeHtml(order.id)}, ${count} ${count === 1 ? "item" : "items"},
+      ${money(order.total)}. To ${escapeHtml(addressLine(order.delivery_address))}</span>`;
+}
+
+async function renderDispatch({ keepMessage = null } = {}) {
+  body("staff").innerHTML = `<p class="muted">Loading orders and deliveries…</p>`;
+  try {
+    const [orders, deliveries, drivers] = await Promise.all([
+      request("/orders/manage"),
+      request("/deliveries"),
+      request("/drivers"),
+    ]);
+    Object.assign(dispatchState, { orders, deliveries, drivers });
+  } catch (error) {
+    body("staff").innerHTML = `<p class="message error">Orders and deliveries couldn't load: ${escapeHtml(error.message)}</p>`;
+    return;
+  }
+
+  const ordersById = new Map(dispatchState.orders.map((o) => [o.id, o]));
+  const driversById = new Map(dispatchState.drivers.map((d) => [d.id, d]));
+  const deliveredOrderIds = new Set(dispatchState.deliveries.map((d) => d.order_id));
+  const activeDrivers = dispatchState.drivers.filter((d) => d.is_active);
+
+  const ready = dispatchState.orders.filter((o) => o.status === "ready_for_pickup" && !deliveredOrderIds.has(o.id));
+  const inKitchen = dispatchState.orders.filter((o) => ["placed", "accepted", "preparing"].includes(o.status));
+  const active = dispatchState.deliveries.filter((d) => d.status !== "delivered");
+  const done = dispatchState.deliveries.filter((d) => d.status === "delivered");
+
+  const readyRows = ready.length
+    ? `<ul class="work-list">${ready
+        .map(
+          (o) => `<li>
+            <div>${orderSummary(o)}</div>
+            <button type="button" class="btn" data-action="create-delivery" data-order="${escapeHtml(o.id)}">Create delivery</button>
+          </li>`,
+        )
+        .join("")}</ul>`
+    : `<p class="empty-note">No orders are waiting for pickup. Restaurants mark orders ready when the food is done.</p>`;
+
+  const driverOptions = activeDrivers
+    .map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)}</option>`)
+    .join("");
+
+  const activeRows = active.length
+    ? `<ul class="work-list">${active
+        .map((d) => {
+          const driver = driversById.get(d.driver_id);
+          let action = "";
+          if (d.status === "pending_assignment") {
+            action = activeDrivers.length
+              ? `<div class="inline-form">
+                   <label class="sr-only" for="driver-${escapeHtml(d.id)}">Driver for ${escapeHtml(d.order_id)}</label>
+                   <select id="driver-${escapeHtml(d.id)}">${driverOptions}</select>
+                   <button type="button" class="btn" data-action="assign-driver" data-delivery="${escapeHtml(d.id)}">Assign</button>
+                 </div>`
+              : `<span class="muted small">No active drivers available.</span>`;
+          } else if (d.status === "assigned") {
+            action = `<button type="button" class="btn" data-action="dispatch-delivery" data-delivery="${escapeHtml(d.id)}">Send out for delivery</button>`;
+          } else if (d.status === "out_for_delivery") {
+            action = `<button type="button" class="btn" data-action="complete-delivery" data-delivery="${escapeHtml(d.id)}">Mark delivered</button>`;
+          }
+          return `<li>
+            <div>
+              ${orderSummary(ordersById.get(d.order_id))}
+              <span class="small"><span class="pill status">${escapeHtml(DELIVERY_LABELS[d.status] || d.status)}</span>
+                ${driver ? `Driver: <strong>${escapeHtml(driver.name)}</strong>` : ""}</span>
+            </div>
+            ${action}
+          </li>`;
+        })
+        .join("")}</ul>`
+    : `<p class="empty-note">No deliveries in progress.</p>`;
+
+  const kitchenRows = inKitchen.length
+    ? `<ul class="plain-list">${inKitchen
+        .map((o) => `<li><span>${escapeHtml(o.restaurant_name)}, order ${escapeHtml(o.id)}</span>
+          <span class="pill status">${escapeHtml(statusLabel(o.status))}</span></li>`)
+        .join("")}</ul>`
+    : `<p class="empty-note">Nothing in the kitchens right now.</p>`;
+
+  const doneRows = done.length
+    ? `<details class="past-orders"><summary>Delivered (${done.length})</summary><ul>${done
+        .map((d) => {
+          const order = ordersById.get(d.order_id);
+          const driver = driversById.get(d.driver_id);
+          return `<li><span><strong>${escapeHtml(order ? order.restaurant_name : d.order_id)}</strong>
+            <span class="muted">Order ${escapeHtml(d.order_id)}${driver ? `, by ${escapeHtml(driver.name)}` : ""}${
+              d.delivered_at ? `, ${escapeHtml(formatDate(d.delivered_at))}` : ""}</span></span>
+            <span class="pill open">Delivered</span><span></span></li>`;
+        })
+        .join("")}</ul></details>`
+    : "";
 
   body("staff").innerHTML = `
-    <p class="step-intro">Coming to this section:</p>
-    <ul class="workspace-list">${STAFF_TOOLS[area].map((t) => `<li>${escapeHtml(t)}</li>`).join("")}</ul>
-    <p class="muted">Until these tools are added here, use the API docs at <a href="/docs">/docs</a>.</p>`;
+    <div class="staff-toolbar">
+      <p class="step-intro">${ready.length} ready for pickup, ${active.length} in progress</p>
+      <button type="button" class="btn btn-quiet" data-action="refresh-dispatch">Refresh</button>
+    </div>
+    ${keepMessage ? `<p class="message ok" role="status">${escapeHtml(keepMessage)}</p>` : ""}
+    <p id="dispatch-message" class="message error" role="alert"></p>
+    <div class="staff-grid">
+      <section class="staff-card wide" aria-labelledby="ready-title">
+        <h3 id="ready-title">Ready for pickup</h3>
+        ${readyRows}
+      </section>
+      <section class="staff-card wide" aria-labelledby="active-title">
+        <h3 id="active-title">Deliveries in progress</h3>
+        ${activeRows}
+        <p class="muted small">A driver must be assigned before an order can go out. Marking a delivery delivered also
+          marks the order delivered.</p>
+      </section>
+      <section class="staff-card" aria-labelledby="kitchen-title">
+        <h3 id="kitchen-title">Still in the kitchen</h3>
+        ${kitchenRows}
+      </section>
+      <section class="staff-card" aria-labelledby="done-title">
+        <h3 id="done-title">Finished</h3>
+        ${doneRows || `<p class="empty-note">No deliveries finished yet.</p>`}
+      </section>
+    </div>`;
+}
+
+async function dispatchAction(path, body, okText, button) {
+  if (button) button.disabled = true;
+  try {
+    await request(path, { method: "POST", body: body ? JSON.stringify(body) : undefined });
+    await renderDispatch({ keepMessage: okText });
+  } catch (error) {
+    if (button) button.disabled = false;
+    const message = $("#dispatch-message");
+    if (message) message.textContent = `That didn't work: ${error.message}`;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -893,8 +1098,13 @@ async function renderManager({ keepMessage = null } = {}) {
       staffState.restaurantId = staffState.restaurants[0]?.id || null;
     }
     if (staffState.restaurantId) {
-      const menu = await request(`/restaurants/${encodeURIComponent(staffState.restaurantId)}/menu`);
+      const id = encodeURIComponent(staffState.restaurantId);
+      const [menu, orders] = await Promise.all([
+        request(`/restaurants/${id}/menu`),
+        request(`/restaurants/${id}/orders`),
+      ]);
       staffState.menu = menu.items;
+      staffState.orders = orders;
     }
   } catch (error) {
     body("staff").innerHTML = `<p class="message error">Your restaurant couldn't load: ${escapeHtml(error.message)}</p>`;
@@ -957,6 +1167,15 @@ async function renderManager({ keepMessage = null } = {}) {
         <p id="rest-message" class="message error" role="alert"></p>
       </section>
 
+      <section class="staff-card wide" aria-labelledby="incoming-title">
+        <div class="staff-card-head">
+          <h3 id="incoming-title">Incoming orders</h3>
+          <button type="button" class="link-button" data-action="refresh-manager">Refresh</button>
+        </div>
+        ${incomingOrders()}
+        <p id="orders-message" class="message error" role="alert"></p>
+      </section>
+
       <section class="staff-card wide" aria-labelledby="menu-manage-title">
         <h3 id="menu-manage-title">Menu</h3>
         <p class="muted small">Price and availability changes apply to new checkouts. Orders already placed keep
@@ -984,6 +1203,51 @@ async function renderManager({ keepMessage = null } = {}) {
         </form>
       </section>
     </div>`;
+}
+
+// The restaurant moves each order one step at a time; delivery takes over after "ready".
+const KITCHEN_NEXT = {
+  placed: ["accepted", "Accept order"],
+  accepted: ["preparing", "Start preparing"],
+  preparing: ["ready_for_pickup", "Mark ready for pickup"],
+};
+
+function incomingOrders() {
+  const open = (staffState.orders || []).filter((o) => ["placed", "accepted", "preparing", "ready_for_pickup"].includes(o.status));
+  if (!open.length) return `<p class="empty-note">No open orders right now.</p>`;
+  return `<ul class="work-list">${open
+    .map((o) => {
+      const next = KITCHEN_NEXT[o.status];
+      const items = o.items.map((i) => `${i.quantity} × ${escapeHtml(i.name)}`).join(", ");
+      return `<li>
+        <div>
+          <span class="dish">Order ${escapeHtml(o.id)} <span class="pill status">${escapeHtml(statusLabel(o.status))}</span></span>
+          <span class="muted small">${items}. Placed ${escapeHtml(formatDate(o.created_at))}</span>
+        </div>
+        ${
+          next
+            ? `<button type="button" class="btn" data-action="advance-order" data-order="${escapeHtml(o.id)}"
+                 data-status="${next[0]}">${next[1]}</button>`
+            : `<span class="muted small">Waiting for a driver</span>`
+        }
+      </li>`;
+    })
+    .join("")}</ul>`;
+}
+
+async function advanceOrder(orderId, newStatus, button) {
+  button.disabled = true;
+  try {
+    await request(`/orders/${encodeURIComponent(orderId)}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ new_status: newStatus }),
+    });
+    await renderManager({ keepMessage: `Order ${orderId} is now ${statusLabel(newStatus).toLowerCase()}.` });
+  } catch (error) {
+    button.disabled = false;
+    const message = $("#orders-message");
+    if (message) message.textContent = `Order ${orderId} wasn't updated: ${error.message}`;
+  }
 }
 
 function managedRestaurant() {
@@ -1119,6 +1383,26 @@ document.addEventListener("click", async (event) => {
   }
   if (action === "place-order") placeOrder(target);
   if (action === "refresh-reports") renderReports();
+  if (action === "refresh-orders") refreshOrders();
+  if (action === "cancel-order") cancelOrder(target.dataset.order, target);
+  if (action === "refresh-manager") renderManager();
+  if (action === "advance-order") advanceOrder(target.dataset.order, target.dataset.status, target);
+  if (action === "refresh-dispatch") renderDispatch();
+  if (action === "create-delivery") {
+    dispatchAction("/deliveries", { order_id: target.dataset.order }, `Delivery created for order ${target.dataset.order}. Assign a driver next.`, target);
+  }
+  if (action === "assign-driver") {
+    const select = $(`#driver-${CSS.escape(target.dataset.delivery)}`);
+    const driver = dispatchState.drivers.find((d) => d.id === select.value);
+    dispatchAction(`/deliveries/${encodeURIComponent(target.dataset.delivery)}/assign`, { driver_id: select.value },
+      `${driver ? driver.name : "Driver"} assigned.`, target);
+  }
+  if (action === "dispatch-delivery") {
+    dispatchAction(`/deliveries/${encodeURIComponent(target.dataset.delivery)}/dispatch`, null, "Out for delivery.", target);
+  }
+  if (action === "complete-delivery") {
+    dispatchAction(`/deliveries/${encodeURIComponent(target.dataset.delivery)}/complete`, null, "Delivered. The order is complete.", target);
+  }
   if (action === "save-dish") saveDish(target.dataset.item);
   if (action === "toggle-open") {
     const r = managedRestaurant();

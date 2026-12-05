@@ -565,6 +565,35 @@ button, input { font: inherit; color: inherit; }
   max-width: 360px;
 }
 
+/* ---------- Order queues (restaurant manager, delivery manager) ---------- */
+
+.work-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.work-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.work-list li > div:first-child { display: grid; gap: 4px; min-width: 0; flex: 1 1 260px; }
+.work-list .dish { font-weight: 650; }
+.inline-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.inline-form select {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  font: inherit;
+}
+.inline-form select:focus { border-color: var(--ink); outline: none; }
+.plain-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.plain-list li { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.track-bar { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 16px; flex-wrap: wrap; }
+
 /* ---------- Small screens ---------- */
 
 @media (max-width: 640px) {

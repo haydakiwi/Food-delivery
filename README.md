@@ -98,12 +98,12 @@ returns HTTP 401, while inactive accounts and insufficient roles return HTTP 403
 
 The demo accounts all use the password `Password123!`:
 
-| Role | Email | Purpose |
-| --- | --- | --- |
-| `customer` | `alice@example.com` | Customer browsing, cart, checkout and orders |
-| `restaurant_owner` | `owner@example.com` | Manage the assigned restaurant and menu |
+| Role               | Email                  | Purpose                                                             |
+| ------------------ | ---------------------- | ------------------------------------------------------------------- |
+| `customer`         | `alice@example.com`    | Customer browsing, cart, checkout and orders                        |
+| `restaurant_owner` | `owner@example.com`    | Manage the assigned restaurant and menu                             |
 | `delivery_manager` | `dispatch@example.com` | Order/delivery management endpoints added by the delivery subsystem |
-| `admin` | `admin@example.com` | Create restaurants and view reports |
+| `admin`            | `admin@example.com`    | Create restaurants and view reports                                 |
 
 `cust_003` (`carla@example.com`) is intentionally inactive for demonstrating
 the deactivated-account rule. Public registration always creates the
@@ -206,11 +206,11 @@ The request body contains the restaurant fields:
 
 All report endpoints require the `admin` role:
 
-| Method | Path | Rule |
-| --- | --- | --- |
-| GET | `/reports/revenue-by-restaurant` | Sum delivered-order subtotals by restaurant |
-| GET | `/reports/top-items?limit=10` | Rank item snapshots across non-cancelled orders |
-| GET | `/reports/order-status-counts` | Return every agreed status, including zero counts |
+| Method | Path                             | Rule                                              |
+| ------ | -------------------------------- | ------------------------------------------------- |
+| GET    | `/reports/revenue-by-restaurant` | Sum delivered-order subtotals by restaurant       |
+| GET    | `/reports/top-items?limit=10`    | Rank item snapshots across non-cancelled orders   |
+| GET    | `/reports/order-status-counts`   | Return every agreed status, including zero counts |
 
 Revenue excludes delivery fees because the restaurant subtotal is the
 restaurant's revenue. Cancelled orders are excluded. Top-item quantities come
@@ -344,33 +344,41 @@ Do not commit secrets, credentials, environment files, or access tokens.
 
 ## Docker Deployment (Milestone 3)
 
-### Build Backend Image
+### Build Release Images
 
 ```bash
-docker build --platform linux/amd64 -t food-delivery .
+bash scripts/build-docker-release.sh
 ```
 
-### Run Backend Container
+This generates:
 
-```bash
-docker run -p 8000:8000 food-delivery
+```text
+dist/backend-m3.tar
+dist/frontend-m3.tar
 ```
 
-### Run With Docker Compose
+### Load Release Images
 
 ```bash
-docker compose up --build
+docker load -i backend-m3.tar
+docker load -i frontend-m3.tar
+```
+
+### Start the Application
+
+```bash
+docker compose up
 ```
 
 ### Application URLs
 
-Frontend:
+Frontend (nginx):
 
 ```text
-http://localhost:8000/frontend/
+http://localhost:8080
 ```
 
-Backend API:
+Backend API Documentation:
 
 ```text
 http://localhost:8000/docs
@@ -382,8 +390,32 @@ Health Check:
 http://localhost:8000/health
 ```
 
+### Demo Accounts
+
+All demo accounts use:
+
+```text
+Password123!
+```
+
+| Role             | Email                |
+| ---------------- | -------------------- |
+| Customer         | alice@example.com    |
+| Restaurant Owner | owner@example.com    |
+| Delivery Manager | dispatch@example.com |
+| Administrator    | admin@example.com    |
+
+### Verify Release
+
+```bash
+bash scripts/verify-docker-release.sh
+```
+
+This simulates the deployment workflow used during evaluation by loading the release images, starting the containers through Docker Compose, and verifying frontend, backend, authentication, and demo data functionality.
+
 ### Notes
 
-- Docker images should be built using `--platform linux/amd64` to ensure compatibility with Intel-based evaluation machines.
-- JSON data files are located in the `data/` directory.
-- The application requires no additional dependency installation when run through Docker.
+- Docker images are built for `linux/amd64`.
+- The frontend is served through an nginx container.
+- API requests are proxied through nginx to the backend container.
+- Demo data is included in the release images.

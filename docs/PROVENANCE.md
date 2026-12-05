@@ -1,7 +1,7 @@
 # Provenance
 
-
 ## Entry — Role A
+
 - **Student(s):** Janhvi
 - **Artifact:** `app/core/config.py`, `app/schemas/menu_item.py`, `app/repositories/restaurant_repository.py`, `app/repositories/menu_item_repository.py`, `data/menu_items.json`, `tests/test_restaurant_repository.py`, and `tests/test_menu_item_repository.py`
 - **Label:** AI-ASSISTED
@@ -10,7 +10,6 @@
 - **Influence:** AI guidance assisted with the MenuItem request/data models, Restaurant and MenuItem repository operations, stable ID generation, JSON persistence, validation of stored data, atomic file saving, and repository test coverage. I reviewed and understood the implementation, tested the repository behavior, and made the final implementation decisions.
 - **Validation:** Ran the automated pytest suite and verified repository behavior for reading, creating, and updating restaurants and menu items. Verified stable ID generation, persistence across repository restarts, invalid/missing JSON handling, duplicate-ID detection, protection of IDs during updates, restaurant-linked menu items, and atomic file saving. The completed Milestone 1 project passed all 77 automated tests on the final merged `main`.
 - **PR or commit:** Role A implementation PR #11 and associated Role A commits.
-
 
 ## Entry — Role B
 
@@ -31,9 +30,8 @@
 - **AI tool:** ChatGPT
 - **Purpose:** Used ChatGPT to help interpret the Milestone 1 Role C requirements, plan the management endpoint implementation, review existing repository and customer-endpoint code, troubleshoot integration and test issues, review code changes, and assist with Git/GitHub workflow.
 - **Influence:** AI guidance assisted with the Restaurant create/update request models, restaurant and menu-item management service methods, POST/PATCH routes, validation and error handling, business rules such as duplicate restaurant-name rejection and restaurant/menu-item ownership checks, and service/endpoint test coverage. I reviewed and understood the implementation, ran the code and tests, resolved issues found during integration, and made the final implementation decisions.
-- **Validation:** Ran the complete pytest suite and verified all 77 tests passed. Verified successful and failure cases for restaurant and menu-item creation/update, HTTP 400/404/422 responses, JSON persistence, and OpenAPI documentation. 
+- **Validation:** Ran the complete pytest suite and verified all 77 tests passed. Verified successful and failure cases for restaurant and menu-item creation/update, HTTP 400/404/422 responses, JSON persistence, and OpenAPI documentation.
 - **PR or commit:** Role C implementation commit `c8dc948` and merged PR #15; integration test restoration commit `a8f67de`.
-
 
 ## Entry — Role D
 
@@ -45,7 +43,6 @@
 - **Influence:** AI guidance assisted with the restaurant frontend interface, API requests between the frontend and backend, restaurant and menu display, restaurant create/update functionality, frontend styling, serving the frontend through FastAPI, GitHub Actions CI configuration, README documentation, and the Milestone 1 Decision Receipt. I reviewed and understood the implementation, tested the integrated application, and made the final implementation decisions.
 - **Validation:** Ran the automated pytest suite and verified all 77 tests passed. Verified the `/health`, restaurant filtering, menu retrieval, `/frontend/`, and `/docs` endpoints, checked the frontend JavaScript, and tested frontend-to-backend integration. An integration issue where the frontend used `PUT` while the backend update endpoint required `PATCH` was corrected and revalidated. The final merged `main` passed the complete automated test suite and GitHub CI checks.
 - **PR or commit:** Role D Milestone 1 implementation commits and subsequent frontend `PATCH` integration-fix PR.
-
 
 Milestone #2
 
@@ -288,3 +285,102 @@ Milestone #3
 - Representative tests:
   `tests/test_management_authorization.py`,
   `tests/test_report_service.py`, and `tests/test_reports.py`.
+
+## Entry — M3 Frontend Workflow, User Experience, and Frontend Dockerization
+
+### Student
+
+**Name:** Janhvi Bohra
+
+**GitHub:** janhvibohra-oss
+
+### Contributions
+
+- Redesigned the frontend into a guided step-by-step ordering workflow.
+- Added role-specific user experiences for customers, restaurant owners, delivery managers, and administrators.
+- Added account management, logout functionality, address updates, and account deactivation support.
+- Improved cart usability, quantity management, order review, and order-status tracking.
+- Added frontend regression testing and frontend CI automation.
+- Implemented nginx-based frontend Docker deployment.
+- Added frontend Docker image generation and Docker Compose integration.
+- Added release packaging and deployment verification scripts.
+
+### Evidence
+
+- PR #72: Rebuild frontend as step-by-step order flow.
+- PR #79: Add frontend Docker image and two-service docker-compose.
+- PR #82: Docker release packaging improvements.
+
+### AI Assistance
+
+**Label:** AI-ASSISTED
+
+**Tool:** ChatGPT/Codex
+
+**Purpose:** Used AI assistance to plan frontend workflow design, usability improvements, testing approaches, Docker deployment, and release automation.
+
+**Influence:** AI provided guidance for frontend workflow organization, testing strategies, deployment configuration, and release verification. Final implementation decisions remained the responsibility of the student.
+
+## Entry — M3 Deployment, Dockerization, and Release Packaging
+
+### Student
+
+**Name:** Hayden Lin
+
+**GitHub:** haydakiwi
+
+### Contributions
+
+- Implemented backend Docker deployment support.
+- Added Docker deployment configuration and release documentation.
+- Added and maintained .dockerignore configuration.
+- Maintained deployment and release artifacts.
+- Participated in deployment verification and release preparation.
+- Updated milestone documentation and release-related materials.
+
+### Evidence
+
+- PR #65: M3 Docker deployment and release preparation.
+- Deployment documentation updates.
+- Docker deployment review and validation.
+
+### AI Assistance
+
+**Label:** AI-ASSISTED
+
+**Tool:** Microsoft Copilot / ChatGPT
+
+**Purpose:** Used AI assistance to review deployment requirements, containerization approaches, deployment documentation, troubleshooting, and release procedures.
+
+**Influence:** AI provided guidance regarding Docker deployment workflows, configuration review, documentation updates, and release preparation. Final implementation and deployment decisions were made by the student.
+
+## Entry — M3 Integration, Review, and Release Validation
+
+### Student
+
+**Name:** Jay Patel
+
+**GitHub:** JPatel033
+
+### Contributions
+
+- Reviewed deployment, Docker, frontend, and integration pull requests.
+- Identified deployment and release-readiness issues.
+- Reviewed Docker configuration, documentation, CI configuration, and release workflows.
+- Assisted with integration testing and release validation.
+- Provided technical feedback throughout Milestone 3.
+
+### Evidence
+
+- PR reviews for Docker deployment, frontend redesign, release packaging, and integration work.
+- Verification of deployment, testing, and release procedures.
+
+### AI Assistance
+
+**Label:** AI-ASSISTED
+
+**Tool:** ChatGPT/Codex
+
+**Purpose:** Used AI assistance for implementation review, testing strategies, deployment validation, release preparation, and technical analysis.
+
+**Influence:** AI assisted with technical review and deployment analysis. Final review decisions and recommendations were made by the student.

@@ -288,3 +288,79 @@ Milestone #3
 - Representative tests:
   `tests/test_management_authorization.py`,
   `tests/test_report_service.py`, and `tests/test_reports.py`.
+
+
+## Entry — M3 Order Lifecycle, Delivery, and Driver Management
+
+### Student
+
+- **Name:** Jay Patel
+- **GitHub:** JPatel033
+
+### Contributions
+
+- Implemented the backend order lifecycle, including restaurant order status transitions from `placed` to `accepted`, `preparing`, and `ready_for_pickup`.
+- Implemented customer order cancellation, allowing customers to cancel only their own orders while they are in the `placed` or `accepted` states.
+- Enforced order ownership and role-based authorization for customer, restaurant-owner, delivery-manager, and administrator operations.
+- Implemented delivery management, including delivery creation, driver assignment, dispatch, and completion.
+- Added validation to prevent deliveries from being created before an order reaches `ready_for_pickup` and to prevent duplicate deliveries for the same order.
+- Implemented driver management, including creating, listing, and updating drivers.
+- Enforced driver assignment rules: only active drivers can be assigned, and a driver cannot be assigned to multiple active deliveries.
+- Prevented drivers with active deliveries from being deactivated.
+- Synchronized order and delivery statuses during dispatch and completion so that both records reflect the same lifecycle state.
+- Added compensating rollback handling for failures when updating the separate order and delivery JSON files.
+- Added a delivery-manager endpoint to list manageable orders, including optional filtering by status.
+- Added active demo driver records to support the delivery workflow.
+- Integrated the new repositories, services, and API routes into the application using dependency injection.
+
+### Files Modified or Added
+
+- `app/api/dependencies/services.py`
+- `app/api/routes/deliveries.py`
+- `app/api/routes/drivers.py`
+- `app/api/routes/order_management.py`
+- `app/api/routes/restaurants.py`
+- `app/core/config.py`
+- `app/main.py`
+- `app/repositories/delivery_repository.py`
+- `app/repositories/driver_repository.py`
+- `app/repositories/order_repository.py`
+- `app/schemas/delivery.py`
+- `app/schemas/driver.py`
+- `app/schemas/order.py`
+- `app/services/delivery_service.py`
+- `app/services/order_service.py`
+- `data/deliveries.json`
+- `data/drivers.json`
+- `tests/conftest.py`
+- `tests/test_management_authorization.py`
+- `tests/test_order_delivery_lifecycle.py`
+
+### Testing Performed
+
+- Tested the complete order-to-delivery workflow, from customer checkout through restaurant preparation, driver assignment, dispatch, and delivery completion.
+- Verified that customers can cancel their own orders only while the order is `placed` or `accepted`.
+- Verified that customers cannot cancel another customer's order or cancel an order after preparation has started.
+- Tested valid and invalid order status transitions.
+- Verified that customers and restaurant owners cannot access delivery and driver management endpoints.
+- Verified that delivery managers can manage drivers and deliveries.
+- Tested rejection of deliveries created before an order is ready and duplicate deliveries for the same order.
+- Verified that inactive drivers cannot be assigned and that one driver cannot be assigned to multiple active deliveries.
+- Tested synchronization between order and delivery records during dispatch and completion.
+- Tested persistence and compensating rollback behavior when JSON file updates fail.
+
+
+### AI Assistance
+
+- **Label:** AI-ASSISTED
+- **Tool:** ChatGPT
+- **Purpose:** Used AI assistance to understand the M3 requirements, plan the order and delivery lifecycle, implement and review backend functionality, design automated tests, troubleshoot issues, and assist with Git and pull-request workflows.
+- **Influence:** AI guidance assisted with service and repository design, lifecycle validation, authorization boundaries, order/delivery consistency, compensating rollback logic, and test coverage. I reviewed and tested the implementation and retain responsibility for the final code and design decisions.
+
+### Evidence
+
+- **Working branch:** `feature/m3-order-delivery-lifecycle`
+- **Pull request:** [PR #73 — M3: Implement Order and Delivery Lifecycle Management](https://github.com/haydakiwi/Food-delivery/pull/73)
+- **Related issue:** #74
+- **Representative tests:** `tests/test_order_delivery_lifecycle.py` and `tests/test_management_authorization.py`
+- **Merge status:** Merged into `main`.
